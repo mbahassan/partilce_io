@@ -7,6 +7,8 @@
 
 #include <cstddef>
 #include <format>
+#include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -16,6 +18,47 @@ namespace detail {
 
 constexpr std::size_t cornersPerCell = 8;
 constexpr std::uint8_t vtkHexahedron = 12;
+
+// Checks every Field of a Snapshot, so nothing is written for a bad one.
+template <std::floating_point T>
+auto validate(std::span<const Field<T>> fields, std::size_t cellCount) -> void
+{
+    for (std::size_t f = 0; f < fields.size(); ++f) {
+        const Field<T>& field = fields[f];
+        if (field.name.empty())
+            throw std::invalid_argument(std::format("Field {} has an empty name", f));
+        if (field.name.find_first_of("&<>\"'") != std::string::npos)
+            throw std::invalid_argument(std::format(
+                "Field name {:?} contains an XML special character (one of & < > \" ')",
+                field.name));
+        for (std::size_t g = 0; g < f; ++g)
+            if (fields[g].name == field.name)
+                throw std::invalid_argument(std::format(
+                    "Field {:?} is given twice (Fields {} and {})", field.name, g, f));
+        if (field.components.size() != 1 && field.components.size() != 3)
+            throw std::invalid_argument(std::format(
+                "Field {:?} has {} components; a Field is a scalar (1) or a vector (3)",
+                field.name, field.components.size()));
+        constexpr std::string_view axes = "xyz";
+        for (std::size_t c = 0; c < field.components.size(); ++c)
+            if (field.components[c].size() != cellCount)
+                throw std::invalid_argument(std::format(
+                    "Field {:?}{} has {} values, expected {} (one per Cell)", field.name,
+                    field.components.size() == 3 ? std::format(" component {}", axes[c]) : "",
+                    field.components[c].size(), cellCount));
+    }
+}
+
+// The values of `field` interleaved per Cell (x, y, z, x, y, z, ... for a vector).
+template <std::floating_point T>
+auto interleaved(const Field<T>& field, std::size_t cellCount) -> std::vector<T>
+{
+    std::vector<T> values;
+    values.reserve(cellCount * field.components.size());
+    for (std::size_t c = 0; c < cellCount; ++c)
+        for (const auto& component : field.components) values.push_back(component[c]);
+    return values;
+}
 
 }  // namespace detail
 }  // namespace
@@ -37,12 +80,15 @@ UnstructuredGrid<T>::UnstructuredGrid(std::filesystem::path outputFolder, std::s
 }
 
 template <std::floating_point T>
-auto UnstructuredGrid<T>::writeSnapshot(double time, const Mesh<T>& mesh) -> std::filesystem::path
+auto UnstructuredGrid<T>::writeSnapshot(double time, const Mesh<T>& mesh,
+                                        std::span<const Field<T>> fields)
+    -> std::filesystem::path
 {
     VTK<T>::checkSnapshotTime(time);
 
     const std::size_t pointCount = mesh.x.size();
     const std::size_t cellCount = mesh.connectivity.size() / detail::cornersPerCell;
+    detail::validate(fields, cellCount);
 
     std::vector<T> points;
     points.reserve(3 * pointCount);
@@ -60,7 +106,11 @@ auto UnstructuredGrid<T>::writeSnapshot(double time, const Mesh<T>& mesh) -> std
     return VTK<T>::writeSnapshotFile(time, [&](SnapshotXml<T>& piece) {
         piece.text(std::format("    <Piece NumberOfPoints=\"{}\" NumberOfCells=\"{}\">\n",
                                pointCount, cellCount));
-        piece.text("      <Points>\n");
+        piece.text("      <CellData>\n");
+        for (const Field<T>& field : fields)
+            piece.array({field.name, static_cast<int>(field.components.size()),
+                         detail::interleaved(field, cellCount)});
+        piece.text("      </CellData>\n      <Points>\n");
         piece.array({"", 3, std::move(points)});
         piece.text("      </Points>\n      <Cells>\n");
         piece.array({"connectivity", 1, std::move(connectivity)});
