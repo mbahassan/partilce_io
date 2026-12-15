@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE: two Time Series sharing one prefix</title>
+<meta name="claude:search" content="A throwaway interactive prototype comparing four rules for naming the .pvd index when a particle .vtp Time Series and a CFD mesh .vtu Time Series share one file prefix. You click walkthrough steps or free-play buttons and watch four side-by-side columns show the output folder's files and what ParaView would list. It looks like a plain four-column comparison board with green and red verdicts.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f7f7f5, #16171a); --panel: light-dark(#ffffff, #1f2125); --ink: light-dark(#1d1d1f, #ececef);
+    --muted: light-dark(#6b6b70, #a0a0a8); --line: light-dark(#e3e3e0, #34363c);
+    --accent: light-dark(#2f6fde, #7aa7ff); --accent-soft: light-dark(#e8f0fd, #1f2d4a);
+    --bad: light-dark(#b42318, #ff8a80); --bad-soft: light-dark(#fdecea, #3a1d1b);
+    --ok: light-dark(#1f7a3d, #7fd99a); --ok-soft: light-dark(#e7f5ec, #17331f);
+    --warn: light-dark(#8a5a00, #f0c060); --warn-soft: light-dark(#fdf3dd, #3a2e12);
+  }
+  :root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1440px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 32px 0 12px; }
+  h3 { font-size: 14px; margin: 0 0 8px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+         text-transform: uppercase; color: var(--warn); background: var(--warn-soft);
+         padding: 2px 8px; border-radius: 999px; margin-bottom: 8px; }
+  .intro { max-width: 900px; color: var(--muted); }
+  .intro p { margin: 6px 0; }
+  .intro strong { color: var(--ink); }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--panel);
+           color: var(--ink); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  button.primary:hover:not(:disabled) { color: var(--panel); filter: brightness(1.08); }
+  input { font: inherit; font-size: 14px; width: 72px; padding: 5px 8px; border: 1px solid var(--line);
+          border-radius: 8px; background: var(--panel); }
+  input.prefix { width: 110px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+
+  /* walkthroughs */
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: -1px; }
+  .tabs button { border-radius: 8px 8px 0 0; border-bottom-color: var(--line); }
+  .tabs button.active { background: var(--panel); border-bottom-color: var(--panel); color: var(--accent);
+                        font-weight: 600; }
+  .scenario { border-radius: 0 12px 12px 12px; }
+  .scenario p { margin: 0 0 8px; max-width: 900px; }
+  .watch { color: var(--muted); }
+  .steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+  .steps button.done { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .steps .arrow { color: var(--muted); }
+
+  /* free play */
+  .play { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .row label { color: var(--muted); font-size: 13px; }
+  .last { margin-top: 12px; font-size: 14px; color: var(--muted); }
+  .last strong { color: var(--ink); }
+
+  /* comparison */
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .policy h3 { font-size: 15px; }
+  .policy .rule { color: var(--muted); font-size: 13px; margin: 0 0 12px; min-height: 40px; }
+  .section { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+             color: var(--muted); margin: 14px 0 6px; }
+  .banner { font-size: 13px; padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; }
+  .banner.bad { background: var(--bad-soft); color: var(--bad); }
+  .banner.ok { background: var(--ok-soft); color: var(--ok); }
+  ul.files { list-style: none; padding: 0; margin: 0; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  ul.files li { padding: 3px 6px; border-radius: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  ul.files li.changed { background: var(--accent-soft); }
+  ul.files li.gone { color: var(--bad); text-decoration: line-through; }
+  ul.files li .note { color: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; white-space: nowrap; }
+  .pv { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+  .pv .title { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; margin-bottom: 4px; }
+  .pv table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .pv td { padding: 2px 4px; }
+  .pv td.t { color: var(--muted); width: 48px; }
+  .pv td.s { text-align: right; white-space: nowrap; }
+  .good { color: var(--ok); } .bad { color: var(--bad); }
+  .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+  .verdict { font-size: 13px; padding: 8px 10px; border-radius: 8px; margin-top: 12px; }
+  .verdict.ok { background: var(--ok-soft); color: var(--ok); }
+  .verdict.bad { background: var(--bad-soft); color: var(--bad); }
+  .writers { font-size: 13px; }
+  .writers div { display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<main>
+  <span class="tag">Prototype · throwaway</span>
+  <h1>Two Time Series sharing one prefix</h1>
+  <div class="intro">
+    <p><strong>The question.</strong> Spec #9 (story 29) says a <strong>Particle</strong> Time Series
+      (<code>.vtp</code> files) and a CFD <strong>Mesh</strong> Time Series (<code>.vtu</code> files) can use the
+      same prefix in the same folder without getting in each other's way. But both writers name their index
+      <code>&lt;prefix&gt;.pvd</code>, so they would overwrite each other's index.
+      Which rule should the writers follow instead?</p>
+    <p><strong>How to use it.</strong> Every click runs in all four columns at once, one column per candidate rule.
+      Each column shows the files in the output folder and what ParaView would see when it opens each
+      <code>.pvd</code>. Files that changed on the last click are highlighted. Try the walkthroughs, or use
+      the free-play buttons in any order. The writers follow the real code: <strong>Fresh Start</strong>,
+      <strong>Resume</strong> and writing a <strong>Snapshot</strong> work exactly as in the particle writer
+      (#1), with the extension-aware file recognition from #11.</p>
+  </div>
+
+  <h2>Guided walkthroughs</h2>
+  <div class="tabs" id="tabs"></div>
+  <div class="card scenario" id="scenario"></div>
+
+  <h2>Free play</h2>
+  <div class="play">
+    <div class="card" id="play-particles"></div>
+    <div class="card" id="play-mesh"></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="reset">Empty the folder and forget both writers</button>
+  </div>
+  <div class="last" id="last"></div>
+
+  <h2>What happens under each rule</h2>
+  <div class="grid" id="grid"></div>
+</main>
+
+<script>
+// ---------------------------------------------------------------------------
+// The model: pure functions over a plain state. No DOM in here.
+// state = { policy, folder: { fileName: File }, writers: { particles, mesh }, error }
+// File   = { kind: 'snapshot', ext, time } | { kind: 'pvd', entries: [{ time, file }] }
+// Writer = { ext, prefix, next, entries }   (entries: this writer's own .pvd rows)
+// ---------------------------------------------------------------------------
+const Model = (() => {
+  const EXT = { particles: 'vtp', mesh: 'vtu' };
+  const OTHER = { particles: 'mesh', mesh: 'particles' };
+
+  const POLICIES = {
+    A: { title: 'A · One <prefix>.pvd',
+         rule: 'Spec #9 as written: both writers name their index <prefix>.pvd.',
+         pvdName: (prefix) => `${prefix}.pvd`, shared: false, guard: false },
+    B: { title: 'B · One .pvd per file type',
+         rule: 'Each writer names its index <prefix>.<ext>.pvd, e.g. run.vtp.pvd and run.vtu.pvd.',
+         pvdName: (prefix, ext) => `${prefix}.${ext}.pvd`, shared: false, guard: false },
+    C: { title: 'C · Refuse a shared prefix',
+         rule: 'Index stays <prefix>.pvd, but creating a writer fails if the prefix is already used by the other file type.',
+         pvdName: (prefix) => `${prefix}.pvd`, shared: false, guard: true },
+    D: { title: 'D · One shared .pvd',
+         rule: 'Both writers share <prefix>.pvd. Each one rewrites only its own rows and keeps the other\'s.',
+         pvdName: (prefix) => `${prefix}.pvd`, shared: true, guard: false },
+  };
+
+  const initial = (policy) => ({ policy, folder: {}, writers: { particles: null, mesh: null }, error: null });
+
+  const clone = (s) => JSON.parse(JSON.stringify(s));
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  // The number of a Snapshot file `<prefix>_<6+ digits>.<ext>`, or null.
+  function snapshotNumber(name, prefix, ext) {
+    const m = new RegExp(`^${escape(prefix)}_(\\d{6,})\\.${ext}$`).exec(name);
+    return m ? Number(m[1]) : null;
+  }
+
+  const fail = (state, message) => ({ ...clone(state), error: message });
+
+  // A simulation (re)starts and creates a writer. mode: 'fresh' | 'resume'.
+  // If the constructor throws, the simulation has no writer of that kind.
+  function createWriter(state, who, prefix, mode, restartTime) {
+    const s = createWriterOrThrow(state, who, prefix, mode, restartTime);
+    if (s.error) s.writers[who] = null;
+    return s;
+  }
+
+  function createWriterOrThrow(state, who, prefix, mode, restartTime) {
+    const p = POLICIES[state.policy];
+    const ext = EXT[who];
+    const otherExt = EXT[OTHER[who]];
+    const pvd = p.pvdName(prefix, ext);
+    const s = clone(state);
+    s.error = null;
+
+    if (p.guard) {
+      const otherFiles = Object.keys(s.folder).some((n) => snapshotNumber(n, prefix, otherExt) !== null);
+      const otherRows = s.folder[pvd]?.entries.some((e) => e.file.endsWith(`.${otherExt}`));
+      if (otherFiles || otherRows)
+        return fail(state, `Refused: prefix "${prefix}" is already used by a .${otherExt} Time Series in this folder.`);
+    }
+
+    if (mode === 'fresh') {
+      if (s.folder[pvd]) {
+        if (p.shared) {
+          const others = s.folder[pvd].entries.filter((e) => !e.file.endsWith(`.${ext}`));
+          if (others.length) s.folder[pvd] = { kind: 'pvd', entries: others };
+          else delete s.folder[pvd];
+        } else {
+          delete s.folder[pvd];
+        }
+      }
+      for (const name of Object.keys(s.folder))
+        if (snapshotNumber(name, prefix, ext) !== null) delete s.folder[name];
+      s.writers[who] = { ext, prefix, next: 0, entries: [] };
+      return s;
+    }
+
+    // Resume
+    const kept = [], dropped = [], entries = [], others = [];
+    let next = 0;
+    const hadPvd = Boolean(s.folder[pvd]);
+    if (hadPvd) {
+      for (const e of s.folder[pvd].entries) {
+        const n = snapshotNumber(e.file, prefix, ext);
+        if (n === null) {
+          if (p.shared) { others.push(e); continue; }
+          return fail(state, `Resume failed: ${pvd} lists ${e.file}, which is not a .${ext} Snapshot of prefix "${prefix}". The real writer throws here.`);
+        }
+        if (e.time <= restartTime) { next = Math.max(next, n + 1); kept.push(n); entries.push(e); }
+        else dropped.push(n);
+      }
+      const rows = p.shared ? [...others, ...entries].sort((a, b) => a.time - b.time) : entries;
+      s.folder[pvd] = { kind: 'pvd', entries: rows };
+    }
+    for (const name of Object.keys(s.folder)) {
+      const n = snapshotNumber(name, prefix, ext);
+      if (n !== null && !kept.includes(n) && (n >= next || dropped.includes(n))) delete s.folder[name];
+    }
+    s.writers[who] = { ext, prefix, next, entries };
+    return s;
+  }
+
+  // The simulation writes one Snapshot at `time`.
+  function writeSnapshot(state, who, time) {
+    const w = state.writers[who];
+    if (!w) return fail(state, `No ${who === 'particles' ? 'Particle' : 'Mesh'} writer yet: start one first.`);
+    const p = POLICIES[state.policy];
+    const s = clone(state);
+    s.error = null;
+    const writer = s.writers[who];
+    const name = `${writer.prefix}_${String(writer.next).padStart(6, '0')}.${writer.ext}`;
+    const pvd = p.pvdName(writer.prefix, writer.ext);
+    s.folder[name] = { kind: 'snapshot', ext: writer.ext, time };
+    writer.entries.push({ time, file: name });
+    writer.next += 1;
+    if (p.shared) {
+      const others = (s.folder[pvd]?.entries ?? []).filter((e) => !e.file.endsWith(`.${writer.ext}`));
+      s.folder[pvd] = { kind: 'pvd', entries: [...others, ...writer.entries].sort((a, b) => a.time - b.time) };
+    } else {
+      s.folder[pvd] = { kind: 'pvd', entries: [...writer.entries] };
+    }
+    return s;
+  }
+
+  // What ParaView sees: every .pvd with each row's status, plus Snapshot files no index lists.
+  function paraview(state) {
+    const listed = new Set();
+    const indexes = Object.entries(state.folder)
+      .filter(([, f]) => f.kind === 'pvd')
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, f]) => ({
+        name,
+        rows: f.entries.map((e) => {
+          listed.add(e.file);
+          return { ...e, exists: Boolean(state.folder[e.file]) };
+        }),
+      }));
+    const orphans = Object.entries(state.folder)
+      .filter(([n, f]) => f.kind === 'snapshot' && !listed.has(n))
+      .map(([n]) => n).sort();
+    return { indexes, orphans };
+  }
+
+  // Plain-language verdict: does every Snapshot show up in ParaView, and nothing missing?
+  function verdict(state) {
+    const { indexes, orphans } = paraview(state);
+    const missing = indexes.flatMap((i) => i.rows.filter((r) => !r.exists).map((r) => r.file));
+    if (state.error) return { ok: false, text: 'The last step failed (see above).' };
+    if (orphans.length) return { ok: false, text: `${orphans.length} Snapshot file(s) are in no index: ParaView won't show them.` };
+    if (missing.length) return { ok: false, text: `An index lists ${missing.length} file(s) that don't exist.` };
+    if (!indexes.length) return { ok: true, text: 'Nothing written yet.' };
+    return { ok: true, text: 'Every Snapshot is listed in an index and every listed file exists.' };
+  }
+
+  return { POLICIES, EXT, initial, createWriter, writeSnapshot, paraview, verdict };
+})();
+
+// ---------------------------------------------------------------------------
+// The page: a thin shell that dispatches actions to all four rules.
+// ---------------------------------------------------------------------------
+const POLICY_KEYS = Object.keys(Model.POLICIES);
+let states = {}, previous = {}, lastAction = '';
+
+function resetAll() {
+  states = Object.fromEntries(POLICY_KEYS.map((k) => [k, Model.initial(k)]));
+  previous = clone(states);
+  lastAction = '';
+}
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const label = (who) => (who === 'particles' ? 'Particles (.vtp)' : 'Mesh (.vtu)');
+
+// action = ['start', who, prefix, 'fresh'|'resume', restartTime] | ['write', who, time]
+function dispatch(action) {
+  previous = clone(states);
+  for (const k of POLICY_KEYS) {
+    const [kind, who, a, b, c] = action;
+    states[k] = kind === 'start'
+      ? Model.createWriter(states[k], who, a, b, c)
+      : Model.writeSnapshot(states[k], who, a);
+  }
+  lastAction = describe(action);
+  render();
+}
+
+function describe([kind, who, a, b, c]) {
+  if (kind === 'write') return `${label(who)}: write a Snapshot at t = ${a}`;
+  return b === 'fresh'
+    ? `${label(who)}: start a writer with prefix "${a}", Fresh Start`
+    : `${label(who)}: start a writer with prefix "${a}", Resume at t = ${c}`;
+}
+
+// --- walkthroughs ----------------------------------------------------------
+const run = (who, prefix) => ['start', who, prefix, 'fresh'];
+const resume = (who, prefix, t) => ['start', who, prefix, 'resume', t];
+const write = (who, t) => ['write', who, t];
+const sharedRun = [run('particles', 'run'), run('mesh', 'run'),
+                   write('particles', 0), write('mesh', 0), write('particles', 1), write('mesh', 1)];
+
+const SCENARIOS = [
+  { name: 'Different prefixes',
+    text: 'The baseline. Particles use prefix "particles" and the Mesh uses prefix "mesh", so nothing is shared.',
+    watch: 'All four rules agree, and every column stays green. The only difference is how B names its files.',
+    steps: [run('particles', 'particles'), run('mesh', 'mesh'),
+            write('particles', 0), write('mesh', 0), write('particles', 1), write('mesh', 1)] },
+  { name: 'Same prefix, one run',
+    text: 'One simulation writes Particles and the Mesh into the same folder, both with prefix "run". Both writers start before either writes anything.',
+    watch: 'Under A, run.pvd lists only whichever writer wrote last, so the other\'s Snapshots become invisible to ParaView. C\'s check never fires because both writers were created while the folder was still empty, so C behaves like A. B gives two indexes. D gives one index listing both types.',
+    steps: sharedRun },
+  { name: 'Restart from a checkpoint',
+    text: 'The run above crashes. The simulation restarts from its checkpoint at t = 0.5 and resumes both Time Series.',
+    watch: 'Under A, Resume fails because run.pvd lists the other writer\'s files (the real writer throws here). Under C, both writers are now refused because the prefix is shared, so the run cannot restart at all. Under B and D, each writer keeps its t = 0 Snapshot, deletes its t = 1 one, and carries on.',
+    steps: [...sharedRun, resume('particles', 'run', 0.5), resume('mesh', 'run', 0.5),
+            write('particles', 1), write('mesh', 1)] },
+  { name: 'Rerun only the Particles',
+    text: 'After the shared run, the author reruns just the Particle part with Fresh Start and the same prefix, keeping the Mesh results.',
+    watch: 'Under A, Fresh Start deletes run.pvd, which at that point is the Mesh\'s index: the Mesh Time Series disappears from ParaView even though its files are still on disk. C refuses to start the Particle writer at all. B and D keep the Mesh visible.',
+    steps: [...sharedRun, run('particles', 'run'), write('particles', 0)] },
+  { name: 'Mesh joins later',
+    text: 'Particles run on their own for a while with prefix "run". Later a Mesh writer is started with the same prefix.',
+    watch: 'This is the case C was built for. C refuses the Mesh writer with a clear message. A accepts it and loses the Particle index at the Mesh\'s first Snapshot.',
+    steps: [run('particles', 'run'), write('particles', 0), write('particles', 1),
+            run('mesh', 'run'), write('mesh', 0)] },
+];
+let activeScenario = 0, stepDone = 0;
+
+function startScenario(i) {
+  activeScenario = i; stepDone = 0;
+  resetAll(); render();
+}
+
+function renderScenario() {
+  document.getElementById('tabs').innerHTML = SCENARIOS.map((s, i) =>
+    `<button class="${i === activeScenario ? 'active' : ''}" data-tab="${i}">${i + 1}. ${s.name}</button>`).join('');
+  const s = SCENARIOS[activeScenario];
+  const steps = s.steps.map((a, i) => {
+    const cls = i < stepDone ? 'done' : i === stepDone ? 'primary' : '';
+    return `<button class="${cls}" data-step="${i}" ${i === stepDone ? '' : 'disabled'}>${i + 1}. ${describe(a)}</button>`;
+  }).join('<span class="arrow">→</span>');
+  document.getElementById('scenario').innerHTML =
+    `<p>${s.text}</p><p class="watch"><strong>Watch for:</strong> ${s.watch}</p>
+     <div class="steps">${steps}</div>
+     <div class="row" style="margin-top:12px"><button data-restart="1">Start this walkthrough again</button>
+     ${stepDone === s.steps.length ? '<span class="good">Walkthrough finished. Compare the columns below.</span>' : ''}</div>`;
+}
+
+// --- free play -------------------------------------------------------------
+function renderPlay(who) {
+  const id = `play-${who}`;
+  const el = document.getElementById(id);
+  if (el.dataset.built) return;
+  el.dataset.built = '1';
+  el.innerHTML = `<h3>${label(who)} writer</h3>
+    <div class="row"><label>Prefix</label><input class="prefix" id="${who}-prefix" value="run"></div>
+    <div class="row"><button data-act="fresh" data-who="${who}">Start with Fresh Start</button>
+      <button data-act="resume" data-who="${who}">Start with Resume at t =</button>
+      <input type="number" step="0.5" id="${who}-restart" value="0.5"></div>
+    <div class="row"><button data-act="write" data-who="${who}">Write a Snapshot at t =</button>
+      <input type="number" step="0.5" id="${who}-time" value="0"></div>`;
+}
+
+// --- comparison grid -------------------------------------------------------
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function renderPolicy(k) {
+  const p = Model.POLICIES[k], s = states[k], before = previous[k];
+  const names = new Set([...Object.keys(s.folder), ...Object.keys(before.folder)]);
+  const files = [...names].sort().map((n) => {
+    const now = s.folder[n], was = before.folder[n];
+    const gone = !now;
+    const changed = !gone && JSON.stringify(now) !== JSON.stringify(was);
+    const note = gone ? 'deleted' : now.kind === 'pvd' ? `${now.entries.length} row(s)` : `t = ${now.time}`;
+    return `<li class="${gone ? 'gone' : changed ? 'changed' : ''}"><span>${esc(n)}</span><span class="note">${note}</span></li>`;
+  }).join('');
+  const pv = Model.paraview(s);
+  const indexes = pv.indexes.map((i) => `<div class="pv"><div class="title">${esc(i.name)}</div>
+      ${i.rows.length ? `<table>${i.rows.map((r) => `<tr><td class="t">t = ${r.time}</td><td>${esc(r.file)}</td>
+        <td class="s ${r.exists ? 'good' : 'bad'}">${r.exists ? 'shown' : 'missing file'}</td></tr>`).join('')}</table>`
+        : '<div class="empty">no Snapshots listed</div>'}</div>`).join('');
+  const orphans = pv.orphans.length
+    ? `<div class="pv"><div class="title bad">Not in any index</div>${pv.orphans.map((o) => `<div class="bad" style="font:12px ui-monospace,monospace">${esc(o)}</div>`).join('')}</div>` : '';
+  const writer = (who) => {
+    const w = s.writers[who];
+    return `<div><span>${label(who)}</span><span>${w ? `prefix "${esc(w.prefix)}", next file #${w.next}` : '<span class="empty">not started</span>'}</span></div>`;
+  };
+  const v = Model.verdict(s);
+  return `<div class="card policy"><h3>${esc(p.title)}</h3><p class="rule">${esc(p.rule)}</p>
+    ${s.error ? `<div class="banner bad">${esc(s.error)}</div>` : lastAction ? '<div class="banner ok">Last step succeeded.</div>' : ''}
+    <div class="section">Writers in the simulation</div><div class="writers">${writer('particles')}${writer('mesh')}</div>
+    <div class="section">Files in the output folder</div>
+    ${files ? `<ul class="files">${files}</ul>` : '<div class="empty">empty</div>'}
+    <div class="section">What ParaView sees</div>
+    ${indexes || orphans ? indexes + orphans : '<div class="empty">no .pvd yet</div>'}
+    <div class="verdict ${v.ok ? 'ok' : 'bad'}">${esc(v.text)}</div></div>`;
+}
+
+function render() {
+  renderScenario();
+  renderPlay('particles'); renderPlay('mesh');
+  document.getElementById('last').innerHTML = lastAction ? `Last step: <strong>${esc(lastAction)}</strong>` : 'No steps yet.';
+  document.getElementById('grid').innerHTML = POLICY_KEYS.map(renderPolicy).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.tab) return startScenario(Number(t.dataset.tab));
+  if (t.dataset.restart) return startScenario(activeScenario);
+  if (t.dataset.step) {
+    const i = Number(t.dataset.step);
+    if (i !== stepDone) return;
+    stepDone += 1;
+    return dispatch(SCENARIOS[activeScenario].steps[i]);
+  }
+  if (t.id === 'reset') { resetAll(); return render(); }
+  const who = t.dataset.who;
+  if (!who) return;
+  const prefix = document.getElementById(`${who}-prefix`).value.trim() || 'run';
+  if (t.dataset.act === 'fresh') dispatch(['start', who, prefix, 'fresh']);
+  if (t.dataset.act === 'resume') dispatch(['start', who, prefix, 'resume', Number(document.getElementById(`${who}-restart`).value)]);
+  if (t.dataset.act === 'write') {
+    const input = document.getElementById(`${who}-time`);
+    dispatch(['write', who, Number(input.value)]);
+    input.value = Number(input.value) + 1;
+  }
+});
+
+startScenario(0);
+</script>
+</body>
+</html>
