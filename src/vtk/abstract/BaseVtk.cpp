@@ -30,10 +30,13 @@ constexpr auto vtkTypeName() -> std::string_view
     else if constexpr (std::same_as<V, double>) return "Float64";
     else if constexpr (std::same_as<V, std::int64_t>) return "Int64";
     else if constexpr (std::same_as<V, std::uint64_t>) return "UInt64";
+    else if constexpr (std::same_as<V, std::uint8_t>) return "UInt8";
 }
 
 template <typename V>
-using UnsignedOfSize = std::conditional_t<sizeof(V) == 4, std::uint32_t, std::uint64_t>;
+using UnsignedOfSize = std::conditional_t<
+    sizeof(V) == 1, std::uint8_t,
+    std::conditional_t<sizeof(V) == 4, std::uint32_t, std::uint64_t>>;
 
 // Appends the little-endian bytes of `value` to `out`.
 template <typename V>

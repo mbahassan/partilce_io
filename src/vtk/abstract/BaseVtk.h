@@ -57,7 +57,7 @@ struct DataArray
 {
     std::string name;  // empty for the Points array
     int components = 1;
-    std::variant<std::vector<T>, std::vector<std::int64_t>> values;
+    std::variant<std::vector<T>, std::vector<std::int64_t>, std::vector<std::uint8_t>> values;
 };
 
 // The XML of one Snapshot under construction. A derived writer adds its
