@@ -30,8 +30,10 @@ void writeFromDevice(const std::vector<float>& host,
     (void)resumed.pvdPath();
 }
 
-void writeMeshFromDevice(const Mesh<double>& mesh)
+void writeMeshFromDevice(const Mesh<double>& mesh, std::span<const double> p, std::span<const double> u)
 {
     UnstructuredGrid<double> writer("out", "mesh", freshStart);
-    writer.writeSnapshot(0.0, mesh);
+    const std::vector fields{Field<double>::scalar("pressure", p),
+                             Field<double>::vector("velocity", u, u, u)};
+    writer.writeSnapshot(0.0, mesh, fields);
 }
