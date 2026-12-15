@@ -10,4 +10,4 @@ A run can write a **Particle** **Time Series** (`.vtp`) and a **Mesh** **Time Se
 
 ## Consequences
 
-- The particle index moves from `<prefix>.pvd` (spec #1) to `<prefix>.vtp.pvd`. A **Resume** of particle output written before this change finds no `<prefix>.vtp.pvd`, treats the **Time Series** as empty and deletes that run's `.vtp` **Snapshots**. Rename the old `<prefix>.pvd` to `<prefix>.vtp.pvd` before resuming such a run.
+- The particle index moves from `<prefix>.pvd` (spec #1) to `<prefix>.vtp.pvd`. A **Resume** of particle output written before this change picks up the old `<prefix>.pvd` when it lists only `.vtp` **Snapshots**, rewrites it as `<prefix>.vtp.pvd` and then removes it. If the old index lists anything else, the writer throws rather than delete **Snapshots** on a guess (#11).
