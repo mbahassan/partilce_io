@@ -1,7 +1,7 @@
 // Ticket 06: Resume keeps Snapshots up to the restart time, deletes the rest,
 // and continues numbering after the last kept Snapshot.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include "check.hpp"
 #include "fixtures.hpp"
@@ -19,21 +19,19 @@
 namespace {
 
 namespace fs = std::filesystem;
-using particle_vtp::Resume;
-using particle_vtp::Writer;
 
 // Resume needs a restart time: neither `{}` nor a bare number converts to it.
 template <typename W>
 concept accepts_braces_as_start_mode = requires { W(fs::path{}, std::string{}, {}); };
-static_assert(!accepts_braces_as_start_mode<Writer<double>>);
+static_assert(!accepts_braces_as_start_mode<PolyData<double>>);
 static_assert(!std::is_convertible_v<double, Resume>);
-static_assert(std::is_constructible_v<Writer<double>, fs::path, std::string, Resume>);
+static_assert(std::is_constructible_v<PolyData<double>, fs::path, std::string, Resume>);
 
 template <typename T>
 struct Inputs {
     test::Tetrahedron<T> tetrahedron;
     test::TwoParticles<T> particles;
-    std::array<particle_vtp::ShapeTemplate<T>, 1> templates{tetrahedron.view()};
+    std::array<ShapeTemplate<T>, 1> templates{tetrahedron.view()};
 };
 
 void touch(const fs::path& path) { std::ofstream(path) << "keep"; }
@@ -42,8 +40,8 @@ void touch(const fs::path& path) { std::ofstream(path) << "keep"; }
 template <typename T>
 void write_first_run(const fs::path& folder) {
     const Inputs<T> in;
-    Writer<T> writer(folder, "run", particle_vtp::fresh_start);
-    for (int t = 0; t < 4; ++t) writer.write_snapshot(t, in.templates, in.particles.view());
+    PolyData<T> writer(folder, "run", freshStart);
+    for (int t = 0; t < 4; ++t) writer.writeSnapshot(t, in.templates, in.particles.view());
 }
 
 std::vector<double> times(const std::vector<test::PvdEntry>& entries) {
@@ -63,10 +61,10 @@ void keeps_snapshots_up_to_the_restart_time_and_deletes_later_ones() {
     test::TempFolder folder;
     write_first_run<T>(folder.path());
 
-    Writer<T> writer(folder.path(), "run", Resume(1.5));
+    PolyData<T> writer(folder.path(), "run", Resume(1.5));
 
     // The .pvd is trimmed straight away, before any new Snapshot.
-    const auto entries = test::read_pvd(writer.pvd_path());
+    const auto entries = test::read_pvd(writer.pvdPath());
     CHECK((times(entries) == std::vector<double>{0, 1}));
     CHECK(fs::exists(folder.path() / "run_000000.vtp"));
     CHECK(fs::exists(folder.path() / "run_000001.vtp"));
@@ -79,9 +77,9 @@ void keeps_a_snapshot_taken_exactly_at_the_restart_time() {
     test::TempFolder folder;
     write_first_run<T>(folder.path());
 
-    Writer<T> writer(folder.path(), "run", Resume(2.0));
+    PolyData<T> writer(folder.path(), "run", Resume(2.0));
 
-    CHECK((times(test::read_pvd(writer.pvd_path())) == std::vector<double>{0, 1, 2}));
+    CHECK((times(test::read_pvd(writer.pvdPath())) == std::vector<double>{0, 1, 2}));
     CHECK(fs::exists(folder.path() / "run_000002.vtp"));
     CHECK(!fs::exists(folder.path() / "run_000003.vtp"));
 }
@@ -92,12 +90,12 @@ void continues_numbering_after_the_last_kept_snapshot() {
     write_first_run<T>(folder.path());
     const Inputs<T> in;
 
-    Writer<T> writer(folder.path(), "run", Resume(1.5));
-    const fs::path written = writer.write_snapshot(1.75, in.templates, in.particles.view());
-    writer.write_snapshot(2.25, in.templates, in.particles.view());
+    PolyData<T> writer(folder.path(), "run", Resume(1.5));
+    const fs::path written = writer.writeSnapshot(1.75, in.templates, in.particles.view());
+    writer.writeSnapshot(2.25, in.templates, in.particles.view());
 
     CHECK(written == folder.path() / "run_000002.vtp");
-    const auto entries = test::read_pvd(writer.pvd_path());
+    const auto entries = test::read_pvd(writer.pvdPath());
     CHECK((times(entries) == std::vector<double>{0, 1, 1.75, 2.25}));
     CHECK((files(entries) == std::vector<std::string>{"run_000000.vtp", "run_000001.vtp",
                                                       "run_000002.vtp", "run_000003.vtp"}));
@@ -110,10 +108,10 @@ void deletes_unlisted_snapshot_files_after_the_last_kept_one() {
     write_first_run<T>(folder.path());
     touch(folder.path() / "run_000004.vtp");  // written by a run that crashed before its .pvd update
 
-    Writer<T> writer(folder.path(), "run", Resume(3.0));
+    PolyData<T> writer(folder.path(), "run", Resume(3.0));
 
     CHECK(!fs::exists(folder.path() / "run_000004.vtp"));
-    CHECK((times(test::read_pvd(writer.pvd_path())) == std::vector<double>{0, 1, 2, 3}));
+    CHECK((times(test::read_pvd(writer.pvdPath())) == std::vector<double>{0, 1, 2, 3}));
 }
 
 template <typename T>
@@ -122,13 +120,13 @@ void treats_a_missing_pvd_as_an_empty_time_series() {
     const fs::path out = folder.path() / "new" / "out";
     const Inputs<T> in;
 
-    Writer<T> writer(out, "run", Resume(5.0));
+    PolyData<T> writer(out, "run", Resume(5.0));
     CHECK(fs::is_directory(out));
-    CHECK(!fs::exists(writer.pvd_path()));
+    CHECK(!fs::exists(writer.pvdPath()));
 
-    const fs::path written = writer.write_snapshot(5.5, in.templates, in.particles.view());
+    const fs::path written = writer.writeSnapshot(5.5, in.templates, in.particles.view());
     CHECK(written == out / "run_000000.vtp");
-    CHECK((times(test::read_pvd(writer.pvd_path())) == std::vector<double>{5.5}));
+    CHECK((times(test::read_pvd(writer.pvdPath())) == std::vector<double>{5.5}));
 }
 
 template <typename T>
@@ -137,12 +135,12 @@ void resuming_before_the_first_snapshot_starts_numbering_from_zero() {
     write_first_run<T>(folder.path());
     const Inputs<T> in;
 
-    Writer<T> writer(folder.path(), "run", Resume(-1.0));
-    CHECK(test::read_pvd(writer.pvd_path()).empty());
+    PolyData<T> writer(folder.path(), "run", Resume(-1.0));
+    CHECK(test::read_pvd(writer.pvdPath()).empty());
     for (int i = 0; i < 4; ++i)
         CHECK(!fs::exists(folder.path() / std::format("run_{:06}.vtp", i)));
 
-    CHECK(writer.write_snapshot(0.0, in.templates, in.particles.view()) ==
+    CHECK(writer.writeSnapshot(0.0, in.templates, in.particles.view()) ==
           folder.path() / "run_000000.vtp");
 }
 
@@ -154,7 +152,7 @@ void leaves_files_of_other_time_series_untouched() {
                                           "run_x_000003.vtp", "run_00003.vtp", "run.vtp"};
     for (const auto& name : others) touch(folder.path() / name);
 
-    Writer<T> writer(folder.path(), "run", Resume(0.5));
+    PolyData<T> writer(folder.path(), "run", Resume(0.5));
 
     for (const auto& name : others) CHECK(fs::exists(folder.path() / name));
 }
@@ -168,7 +166,7 @@ void rejects_a_nan_restart_time_without_deleting_anything() {
 
     bool threw = false;
     try {
-        Writer<T> writer(folder.path(), "run", Resume(std::numeric_limits<double>::quiet_NaN()));
+        PolyData<T> writer(folder.path(), "run", Resume(std::numeric_limits<double>::quiet_NaN()));
     } catch (const std::invalid_argument&) {
         threw = true;
     }
@@ -184,18 +182,18 @@ void deletes_dropped_files_even_when_times_are_out_of_order() {
     test::TempFolder folder;
     const Inputs<T> in;
     {
-        Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start);
-        for (const double t : {0.0, 2.0, 1.0}) writer.write_snapshot(t, in.templates, in.particles.view());
+        PolyData<T> writer(folder.path(), "run", freshStart);
+        for (const double t : {0.0, 2.0, 1.0}) writer.writeSnapshot(t, in.templates, in.particles.view());
     }
 
-    Writer<T> writer(folder.path(), "run", Resume(1.5));
+    PolyData<T> writer(folder.path(), "run", Resume(1.5));
 
-    CHECK((files(test::read_pvd(writer.pvd_path())) ==
+    CHECK((files(test::read_pvd(writer.pvdPath())) ==
            std::vector<std::string>{"run_000000.vtp", "run_000002.vtp"}));
     CHECK(fs::exists(folder.path() / "run_000000.vtp"));
     CHECK(!fs::exists(folder.path() / "run_000001.vtp"));
     CHECK(fs::exists(folder.path() / "run_000002.vtp"));
-    CHECK(writer.write_snapshot(1.75, in.templates, in.particles.view()) ==
+    CHECK(writer.writeSnapshot(1.75, in.templates, in.particles.view()) ==
           folder.path() / "run_000003.vtp");
 }
 
@@ -210,7 +208,7 @@ void trims_the_pvd_before_deleting_files() {
 
     bool threw = false;
     try {
-        Writer<T> writer(folder.path(), "run", Resume(1.5));
+        PolyData<T> writer(folder.path(), "run", Resume(1.5));
     } catch (const std::exception&) {
         threw = true;
     }

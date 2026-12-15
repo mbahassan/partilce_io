@@ -34,7 +34,7 @@ public:
     TempFolder() {
         std::random_device rd;
         path_ = std::filesystem::temp_directory_path() /
-                ("particle_vtp_test_" + std::to_string(rd()) + std::to_string(rd()));
+                ("io_test_" + std::to_string(rd()) + std::to_string(rd()));
         std::filesystem::create_directories(path_);
     }
     ~TempFolder() {

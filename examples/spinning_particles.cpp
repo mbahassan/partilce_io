@@ -9,7 +9,7 @@
 // Then open <output-folder>/particles.pvd in ParaView, press Apply, colour by
 // Temperature (or any other cell array) and press Play.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include <array>
 #include <cmath>
@@ -22,8 +22,6 @@
 #include <vector>
 
 namespace {
-
-namespace vtp = particle_vtp;
 
 // --- Shape Templates: body-frame vertices measured from the center of mass ---
 
@@ -40,7 +38,7 @@ struct Cube {
         1, 2, 6, 1, 6, 5,  // right  (x = +0.5)
         3, 0, 4, 3, 4, 7,  // left   (x = -0.5)
     };
-    vtp::ShapeTemplate<double> view() const { return {x, y, z, conn}; }
+    ShapeTemplate<double> view() const { return {x, y, z, conn}; }
 };
 
 // A regular tetrahedron centred on its center of mass.
@@ -49,7 +47,7 @@ struct Tetrahedron {
     std::array<double, 4> y{0.5, -0.5, 0.5, -0.5};
     std::array<double, 4> z{0.5, -0.5, -0.5, 0.5};
     std::array<std::int64_t, 12> conn{0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2};
-    vtp::ShapeTemplate<double> view() const { return {x, y, z, conn}; }
+    ShapeTemplate<double> view() const { return {x, y, z, conn}; }
 };
 
 // --- Particle state, stored as separate component arrays (structure of arrays) ---
@@ -59,15 +57,15 @@ struct State {
     std::vector<double> qw, qx, qy, qz;
     std::vector<double> vx, vy, vz;
     std::vector<double> wx, wy, wz;
-    std::vector<std::int64_t> shape_index;
+    std::vector<std::int64_t> shapeIndex;
     std::vector<double> scale, temperature, concentration;
 
-    vtp::Particles<double> view() const {
+    Particles<double> view() const {
         return {.x = x, .y = y, .z = z,
                 .qw = qw, .qx = qx, .qy = qy, .qz = qz,
                 .vx = vx, .vy = vy, .vz = vz,
                 .wx = wx, .wy = wy, .wz = wz,
-                .shape_index = shape_index,
+                .shapeIndex = shapeIndex,
                 .scale = scale,
                 .temperature = temperature,
                 .concentration = concentration};
@@ -93,7 +91,7 @@ State initial_state() {
             s.wx.push_back(0.3 * (i + 1));   // spin about a different axis each
             s.wy.push_back(0.2 * (j + 1));
             s.wz.push_back(0.5);
-            s.shape_index.push_back(n % 2);  // 0 = cube, 1 = tetrahedron
+            s.shapeIndex.push_back(n % 2);  // 0 = cube, 1 = tetrahedron
             s.scale.push_back(0.6 + 0.1 * ((i + j) % 4));
             s.temperature.push_back(300.0);
             s.concentration.push_back(0.0);
@@ -146,9 +144,9 @@ int main(int argc, char** argv) {
         const std::array templates{cube.view(), tetrahedron.view()};
 
         // The start mode is required: start a new Time Series, or continue one.
-        vtp::Writer<double> writer =
-            resume ? vtp::Writer<double>(folder, "particles", vtp::Resume(resume_time))
-                   : vtp::Writer<double>(folder, "particles", vtp::fresh_start);
+        PolyData<double> writer =
+            resume ? PolyData<double>(folder, "particles", Resume(resume_time))
+                   : PolyData<double>(folder, "particles", freshStart);
 
         // A real simulation would restore its state from a checkpoint when
         // resuming; this example just replays from the start and skips
@@ -161,14 +159,14 @@ int main(int argc, char** argv) {
         for (int n = 0; n <= steps; ++n) {
             const double time = n * dt;
             if (n % output_every == 0 && !(resume && time <= resume_time)) {
-                writer.write_snapshot(time, templates, state.view());
+                writer.writeSnapshot(time, templates, state.view());
                 ++written;
             }
             step(state, time, dt);
         }
 
         std::println("Wrote {} Snapshots of {} particles.", written, state.x.size());
-        std::println("Open {} in ParaView.", writer.pvd_path().string());
+        std::println("Open {} in ParaView.", writer.pvdPath().string());
     } catch (const std::exception& error) {
         std::println(stderr, "error: {}", error.what());
         return EXIT_FAILURE;

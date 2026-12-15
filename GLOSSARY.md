@@ -1,6 +1,6 @@
-# Particle VTP Output
+# VTK Output
 
-Writes the state of simulated **Particles** to VTK PolyData (`.vtp`) files so they can be visualised.
+Writes simulation state to VTK files so it can be visualised: simulated **Particles** as PolyData (`.vtp`) and CFD meshes as UnstructuredGrid (`.vtu`).
 
 ## Language
 
@@ -54,14 +54,28 @@ _Avoid_: Size, radius, scaling
 One triangle of a **Shape Template**, given as three vertex indices in `CONN`.
 _Avoid_: Triangle, polygon, cell
 
+## CFD Mesh
+
+**Mesh**:
+The points and **Cells** of a CFD domain at one **Snapshot**.
+_Avoid_: Grid, geometry, domain
+
+**Cell**:
+One volume element of a **Mesh**, given by the indices of its corner points; a hexahedron with 8 corners.
+_Avoid_: Element, voxel, Face
+
+**Field**:
+A named value carried by every **Cell** of a **Mesh**: a scalar, or a vector with x, y and z components.
+_Avoid_: Variable, quantity, data
+
 ## Output
 
 **Snapshot**:
-The state of all **Particles** at one simulation time, written as one `.vtp` file.
+The state at one simulation time, written as one VTK file: all **Particles** as a `.vtp`, or a CFD mesh as a `.vtu`.
 _Avoid_: Frame, step, dump
 
 **Time Series**:
-The ordered set of **Snapshots** from one run, indexed by a `.pvd` file that records each **Snapshot**'s simulation time.
+The ordered set of **Snapshots** of one file type from one run, indexed by a `.pvd` file that records each **Snapshot**'s simulation time. Particles and a Mesh written in the same run form two **Time Series**.
 _Avoid_: Animation, collection, history
 
 **Fresh Start**:

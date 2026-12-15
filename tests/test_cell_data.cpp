@@ -1,7 +1,7 @@
 // Ticket 04: every Face carries its Particle's full state as cell data;
 // Temperature and Concentration are written only when given.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include "check.hpp"
 #include "fixtures.hpp"
@@ -13,10 +13,6 @@
 #include <vector>
 
 namespace {
-
-using particle_vtp::Encoding;
-using particle_vtp::ShapeTemplate;
-using particle_vtp::Writer;
 
 template <typename T>
 struct Triangle {
@@ -43,7 +39,7 @@ struct DistinctParticles : test::TwoParticles<T> {
         this->wx = {0.5, -0.5};
         this->wy = {0.25, -0.25};
         this->wz = {4, -4};
-        this->shape_index = {0, 1};
+        this->shapeIndex = {0, 1};
     }
 };
 
@@ -51,13 +47,13 @@ struct DistinctParticles : test::TwoParticles<T> {
 const std::array face_owner{0, 0, 0, 0, 1};
 
 template <typename T>
-test::VtpFile write(Encoding encoding, const particle_vtp::Particles<T>& particles) {
+test::VtpFile write(Encoding encoding, const Particles<T>& particles) {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start, encoding);
+    PolyData<T> writer(folder.path(), "particles", freshStart, encoding);
     const test::Tetrahedron<T> tetrahedron;
     const Triangle<T> triangle;
     const std::array templates{tetrahedron.view(), triangle.view()};
-    return test::read_vtp(writer.write_snapshot(0.0, templates, particles));
+    return test::read_vtp(writer.writeSnapshot(0.0, templates, particles));
 }
 
 // Checks array `name` against the per-particle values, copied once per Face.

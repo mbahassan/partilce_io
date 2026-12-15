@@ -1,7 +1,7 @@
 // Ticket 03: several Shape Templates picked by Shape Index, templates that change
 // between Snapshots, optional Scale, quaternion normalization, empty Snapshots.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include "check.hpp"
 #include "fixtures.hpp"
@@ -12,10 +12,6 @@
 #include <vector>
 
 namespace {
-
-using particle_vtp::Encoding;
-using particle_vtp::ShapeTemplate;
-using particle_vtp::Writer;
 
 // One triangle in the xy plane, distinct from the tetrahedron.
 template <typename T>
@@ -39,15 +35,15 @@ void check_points(const test::VtpFile& vtp, const std::vector<double>& expected)
 template <typename T>
 void draws_each_particle_with_the_template_its_shape_index_picks() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "particles", freshStart);
     const test::Tetrahedron<T> tetrahedron;
     const Triangle<T> triangle;
     const std::array templates{tetrahedron.view(), triangle.view()};
     test::TwoParticles<T> particles;
-    particles.shape_index = {1, 0};  // particle 0: triangle, particle 1: tetrahedron
+    particles.shapeIndex = {1, 0};  // particle 0: triangle, particle 1: tetrahedron
 
     const test::VtpFile vtp =
-        test::read_vtp(writer.write_snapshot(0.0, templates, particles.view()));
+        test::read_vtp(writer.writeSnapshot(0.0, templates, particles.view()));
 
     CHECK(vtp.point_count == 3 + 4);
     CHECK(vtp.poly_count == 1 + 4);
@@ -67,7 +63,7 @@ void draws_each_particle_with_the_template_its_shape_index_picks() {
 template <typename T>
 void uses_the_templates_passed_with_each_snapshot() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "particles", freshStart);
     const test::Tetrahedron<T> tetrahedron;
     const Triangle<T> triangle;
     const test::TwoParticles<T> particles;
@@ -75,9 +71,9 @@ void uses_the_templates_passed_with_each_snapshot() {
     const std::array first_templates{tetrahedron.view()};
     const std::array second_templates{triangle.view()};
     const test::VtpFile first =
-        test::read_vtp(writer.write_snapshot(0.0, first_templates, particles.view()));
+        test::read_vtp(writer.writeSnapshot(0.0, first_templates, particles.view()));
     const test::VtpFile second =
-        test::read_vtp(writer.write_snapshot(0.1, second_templates, particles.view()));
+        test::read_vtp(writer.writeSnapshot(0.1, second_templates, particles.view()));
 
     CHECK(first.point_count == 8);
     CHECK(first.poly_count == 8);
@@ -88,7 +84,7 @@ void uses_the_templates_passed_with_each_snapshot() {
 template <typename T>
 void scales_each_template_by_its_particle_scale() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "particles", freshStart);
     const test::Tetrahedron<T> tetrahedron;
     const std::array templates{tetrahedron.view()};
     const test::TwoParticles<T> particles;
@@ -96,7 +92,7 @@ void scales_each_template_by_its_particle_scale() {
     auto view = particles.view();
     view.scale = scale;
 
-    const test::VtpFile vtp = test::read_vtp(writer.write_snapshot(0.0, templates, view));
+    const test::VtpFile vtp = test::read_vtp(writer.writeSnapshot(0.0, templates, view));
 
     // Scale applies before rotation: particle 1's (2, 0, 0) turns to (0, 2, 0).
     check_points<T>(vtp, {0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5,
@@ -106,7 +102,7 @@ void scales_each_template_by_its_particle_scale() {
 template <typename T>
 void treats_a_missing_scale_as_one() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "particles", freshStart);
     const test::Tetrahedron<T> tetrahedron;
     const std::array templates{tetrahedron.view()};
     const test::TwoParticles<T> particles;
@@ -114,8 +110,8 @@ void treats_a_missing_scale_as_one() {
     auto with_ones = particles.view();
     with_ones.scale = ones;
 
-    const test::VtpFile without = test::read_vtp(writer.write_snapshot(0.0, templates, particles.view()));
-    const test::VtpFile with = test::read_vtp(writer.write_snapshot(0.1, templates, with_ones));
+    const test::VtpFile without = test::read_vtp(writer.writeSnapshot(0.0, templates, particles.view()));
+    const test::VtpFile with = test::read_vtp(writer.writeSnapshot(0.1, templates, with_ones));
 
     CHECK(without.points.values == with.points.values);
 }
@@ -123,7 +119,7 @@ void treats_a_missing_scale_as_one() {
 template <typename T>
 void normalizes_quaternions_that_are_not_unit_length() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "particles", freshStart);
     const test::Tetrahedron<T> tetrahedron;
     const std::array templates{tetrahedron.view()};
     test::TwoParticles<T> particles;
@@ -131,7 +127,7 @@ void normalizes_quaternions_that_are_not_unit_length() {
         for (T& value : *component) value *= static_cast<T>(3.7);
 
     const test::VtpFile vtp =
-        test::read_vtp(writer.write_snapshot(0.0, templates, particles.view()));
+        test::read_vtp(writer.writeSnapshot(0.0, templates, particles.view()));
 
     check_points<T>(vtp, {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1,
                           10, 20, 30, 10, 21, 30, 9, 20, 30, 10, 20, 31});
@@ -140,12 +136,12 @@ void normalizes_quaternions_that_are_not_unit_length() {
 template <typename T>
 void writes_a_valid_empty_snapshot_for_zero_particles(Encoding encoding) {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start, encoding);
+    PolyData<T> writer(folder.path(), "particles", freshStart, encoding);
     const test::Tetrahedron<T> tetrahedron;
     const std::array templates{tetrahedron.view()};
-    const particle_vtp::Particles<T> none{};
+    const Particles<T> none{};
 
-    const test::VtpFile vtp = test::read_vtp(writer.write_snapshot(0.0, templates, none));
+    const test::VtpFile vtp = test::read_vtp(writer.writeSnapshot(0.0, templates, none));
 
     CHECK(vtp.point_count == 0);
     CHECK(vtp.poly_count == 0);

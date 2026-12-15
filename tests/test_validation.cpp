@@ -1,7 +1,7 @@
 // Ticket 07: bad input throws before any file is touched, a rejected Snapshot
 // changes nothing, and files are written to a temporary name then renamed.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include "check.hpp"
 #include "fixtures.hpp"
@@ -22,8 +22,6 @@
 namespace {
 
 namespace fs = std::filesystem;
-using particle_vtp::ShapeTemplate;
-using particle_vtp::Writer;
 
 // Every input of one Snapshot, held in vectors so a test can break any of them.
 template <typename T>
@@ -34,7 +32,7 @@ struct Inputs {
     std::vector<std::int64_t> conn{0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3};
 
     std::vector<ShapeTemplate<T>> templates() const { return {{tx, ty, tz, conn}}; }
-    particle_vtp::Particles<T> view() const {
+    Particles<T> view() const {
         auto v = particles.view();
         v.scale = scale;
         v.temperature = temperature;
@@ -73,12 +71,12 @@ std::vector<BadCase<T>> bad_cases() {
         {"qz longer", [](auto& in) { in.particles.qz.push_back(0); }},
         {"vx shorter", [](auto& in) { in.particles.vx.pop_back(); }},
         {"wz shorter", [](auto& in) { in.particles.wz.pop_back(); }},
-        {"shape_index shorter", [](auto& in) { in.particles.shape_index.pop_back(); }},
+        {"shapeIndex shorter", [](auto& in) { in.particles.shapeIndex.pop_back(); }},
         {"scale wrong length", [](auto& in) { in.scale.push_back(1); }},
         {"temperature wrong length", [](auto& in) { in.temperature.pop_back(); }},
         {"concentration wrong length", [](auto& in) { in.concentration.push_back(0); }},
-        {"Shape Index past the templates", [](auto& in) { in.particles.shape_index[1] = 1; }},
-        {"negative Shape Index", [](auto& in) { in.particles.shape_index[0] = -1; }},
+        {"Shape Index past the templates", [](auto& in) { in.particles.shapeIndex[1] = 1; }},
+        {"negative Shape Index", [](auto& in) { in.particles.shapeIndex[0] = -1; }},
         {"CONN past the vertices", [](auto& in) { in.conn[5] = 4; }},
         {"negative CONN", [](auto& in) { in.conn[0] = -1; }},
         {"CONN not a multiple of 3", [](auto& in) { in.conn.pop_back(); }},
@@ -92,16 +90,16 @@ template <typename T>
 void rejects_bad_input_and_changes_nothing() {
     for (const BadCase<T>& bad : bad_cases<T>()) {
         test::TempFolder folder;
-        Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start);
+        PolyData<T> writer(folder.path(), "run", freshStart);
         const Inputs<T> good;
-        writer.write_snapshot(0.0, good.templates(), good.view());
+        writer.writeSnapshot(0.0, good.templates(), good.view());
         const auto before = snapshot_of(folder.path());
 
         Inputs<T> broken = good;
         bad.breaks(broken);
         bool threw = false;
         try {
-            writer.write_snapshot(1.0, broken.templates(), broken.view());
+            writer.writeSnapshot(1.0, broken.templates(), broken.view());
         } catch (const std::invalid_argument&) {
             threw = true;
         }
@@ -112,9 +110,9 @@ void rejects_bad_input_and_changes_nothing() {
         CHECK(snapshot_of(folder.path()) == before);
 
         // The Time Series carries on as if the rejected call never happened.
-        CHECK(writer.write_snapshot(2.0, good.templates(), good.view()) ==
+        CHECK(writer.writeSnapshot(2.0, good.templates(), good.view()) ==
               folder.path() / "run_000001.vtp");
-        const auto entries = test::read_pvd(writer.pvd_path());
+        const auto entries = test::read_pvd(writer.pvdPath());
         CHECK(entries.size() == 2);
         if (entries.size() == 2) CHECK(entries[1].time == 2.0);
     }
@@ -123,7 +121,7 @@ void rejects_bad_input_and_changes_nothing() {
 template <typename T>
 void accepts_empty_optional_arrays_and_unused_templates() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "run", freshStart);
     Inputs<T> in;
     in.scale.clear();
     in.temperature.clear();
@@ -131,16 +129,16 @@ void accepts_empty_optional_arrays_and_unused_templates() {
     auto templates = in.templates();
     templates.push_back(templates.front());  // a second template that no Particle uses
 
-    const auto path = writer.write_snapshot(0.0, templates, in.view());
+    const auto path = writer.writeSnapshot(0.0, templates, in.view());
     CHECK(test::read_vtp(path).point_count == 8);
 }
 
 template <typename T>
 void leaves_no_temporary_files_behind() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "run", freshStart);
     const Inputs<T> in;
-    for (int i = 0; i < 3; ++i) writer.write_snapshot(i, in.templates(), in.view());
+    for (int i = 0; i < 3; ++i) writer.writeSnapshot(i, in.templates(), in.view());
 
     std::vector<std::string> names;
     for (const auto& [name, contents] : snapshot_of(folder.path())) names.push_back(name);
@@ -154,25 +152,25 @@ void leaves_no_temporary_files_behind() {
 template <typename T>
 void a_failed_write_leaves_no_partial_file_and_is_not_counted() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "run", freshStart);
     const Inputs<T> in;
-    writer.write_snapshot(0.0, in.templates(), in.view());
+    writer.writeSnapshot(0.0, in.templates(), in.view());
     fs::create_directory(folder.path() / "run_000001.vtp");
     fs::create_directory(folder.path() / "run_000001.vtp" / "blocker");
     const auto before = snapshot_of(folder.path());
 
     bool threw = false;
     try {
-        writer.write_snapshot(1.0, in.templates(), in.view());
+        writer.writeSnapshot(1.0, in.templates(), in.view());
     } catch (const std::exception&) {
         threw = true;
     }
     CHECK(threw);
     CHECK(snapshot_of(folder.path()) == before);
-    CHECK(test::read_pvd(writer.pvd_path()).size() == 1);
+    CHECK(test::read_pvd(writer.pvdPath()).size() == 1);
 
     fs::remove_all(folder.path() / "run_000001.vtp");
-    CHECK(writer.write_snapshot(1.0, in.templates(), in.view()) == folder.path() / "run_000001.vtp");
+    CHECK(writer.writeSnapshot(1.0, in.templates(), in.view()) == folder.path() / "run_000001.vtp");
 }
 
 // Review finding 2: a Snapshot time that is not finite is rejected.
@@ -182,11 +180,11 @@ void rejects_a_time_that_is_not_finite() {
                               std::numeric_limits<double>::infinity(),
                               -std::numeric_limits<double>::infinity()}) {
         test::TempFolder folder;
-        Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start);
+        PolyData<T> writer(folder.path(), "run", freshStart);
         const Inputs<T> in;
         bool threw = false;
         try {
-            writer.write_snapshot(time, in.templates(), in.view());
+            writer.writeSnapshot(time, in.templates(), in.view());
         } catch (const std::invalid_argument&) {
             threw = true;
         }
@@ -200,24 +198,24 @@ void rejects_a_time_that_is_not_finite() {
 template <typename T>
 void a_failed_pvd_rewrite_is_not_counted() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start);
+    PolyData<T> writer(folder.path(), "run", freshStart);
     const Inputs<T> in;
-    writer.write_snapshot(0.0, in.templates(), in.view());
+    writer.writeSnapshot(0.0, in.templates(), in.view());
     const fs::path blocker = folder.path() / ".run.pvd.tmp";
     fs::create_directories(blocker / "blocker");
 
     bool threw = false;
     try {
-        writer.write_snapshot(1.0, in.templates(), in.view());
+        writer.writeSnapshot(1.0, in.templates(), in.view());
     } catch (const std::exception&) {
         threw = true;
     }
     CHECK(threw);
-    CHECK(test::read_pvd(writer.pvd_path()).size() == 1);
+    CHECK(test::read_pvd(writer.pvdPath()).size() == 1);
 
     fs::remove_all(blocker);
-    CHECK(writer.write_snapshot(1.0, in.templates(), in.view()) == folder.path() / "run_000001.vtp");
-    const auto entries = test::read_pvd(writer.pvd_path());
+    CHECK(writer.writeSnapshot(1.0, in.templates(), in.view()) == folder.path() / "run_000001.vtp");
+    const auto entries = test::read_pvd(writer.pvdPath());
     CHECK(entries.size() == 2);
     if (entries.size() == 2) CHECK(entries[1].time == 1.0);
 }
@@ -231,12 +229,12 @@ void rejects_unsafe_prefixes() {
         const fs::path folder = root.path() / "out";
         int rejected = 0;
         try {
-            Writer<T> writer(folder, prefix, particle_vtp::fresh_start);
+            PolyData<T> writer(folder, prefix, freshStart);
         } catch (const std::invalid_argument&) {
             ++rejected;
         }
         try {
-            Writer<T> writer(folder, prefix, particle_vtp::Resume(0.0));
+            PolyData<T> writer(folder, prefix, Resume(0.0));
         } catch (const std::invalid_argument&) {
             ++rejected;
         }

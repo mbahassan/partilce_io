@@ -2,7 +2,7 @@
 // explicitly, and values reach the file in the writer's number type without
 // conversion.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include "check.hpp"
 #include "fixtures.hpp"
@@ -14,25 +14,22 @@
 
 namespace {
 
-using particle_vtp::Encoding;
-using particle_vtp::Writer;
-
 template <typename T>
 constexpr const char* float_type = sizeof(T) == 4 ? "Float32" : "Float64";
 
 template <typename T>
-test::VtpFile write_snapshot(Writer<T>& writer,
+test::VtpFile writeSnapshot(PolyData<T>& writer,
                              const test::TwoParticles<T>& particles) {
     const test::Tetrahedron<T> tetrahedron;
     const std::array templates{tetrahedron.view()};
-    return test::read_vtp(writer.write_snapshot(0.0, templates, particles.view()));
+    return test::read_vtp(writer.writeSnapshot(0.0, templates, particles.view()));
 }
 
 template <typename T>
 void defaults_to_appended_raw_little_endian_with_uint64_headers() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start);
-    test::VtpFile vtp = write_snapshot(writer, test::TwoParticles<T>{});
+    PolyData<T> writer(folder.path(), "particles", freshStart);
+    test::VtpFile vtp = writeSnapshot(writer, test::TwoParticles<T>{});
 
     CHECK(vtp.byte_order == "LittleEndian");
     CHECK(vtp.header_type == "UInt64");
@@ -44,8 +41,8 @@ void defaults_to_appended_raw_little_endian_with_uint64_headers() {
 template <typename T>
 void writes_ascii_when_chosen() {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start, Encoding::Ascii);
-    test::VtpFile vtp = write_snapshot(writer, test::TwoParticles<T>{});
+    PolyData<T> writer(folder.path(), "particles", freshStart, Encoding::Ascii);
+    test::VtpFile vtp = writeSnapshot(writer, test::TwoParticles<T>{});
 
     CHECK(vtp.appended_encoding.empty());
     CHECK(vtp.points.format == "ascii");
@@ -55,8 +52,8 @@ void writes_ascii_when_chosen() {
 template <typename T>
 void uses_the_writer_number_type_and_64_bit_integers(Encoding encoding) {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start, encoding);
-    test::VtpFile vtp = write_snapshot(writer, test::TwoParticles<T>{});
+    PolyData<T> writer(folder.path(), "particles", freshStart, encoding);
+    test::VtpFile vtp = writeSnapshot(writer, test::TwoParticles<T>{});
 
     CHECK(vtp.points.type == std::string(float_type<T>));
     CHECK(vtp.cell_data["ParticleId"].type == "Int64");
@@ -67,12 +64,12 @@ void uses_the_writer_number_type_and_64_bit_integers(Encoding encoding) {
 template <typename T>
 void keeps_values_exact(Encoding encoding) {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start, encoding);
+    PolyData<T> writer(folder.path(), "particles", freshStart, encoding);
     test::TwoParticles<T> particles;
     particles.x[0] = static_cast<T>(0.1);
     particles.y[0] = static_cast<T>(-1.0 / 3.0);
     particles.z[0] = static_cast<T>(1e-7);
-    test::VtpFile vtp = write_snapshot(writer, particles);
+    test::VtpFile vtp = writeSnapshot(writer, particles);
 
     CHECK(vtp.points.values.size() >= 3);
     if (vtp.points.values.size() < 3) return;
