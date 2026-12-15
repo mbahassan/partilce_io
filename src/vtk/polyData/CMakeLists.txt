@@ -1,9 +1,9 @@
 set(LIB_NAME PolyData)
 
 set(SOURCES PolyData.cpp)
-set(HEADERS PolyData.h writeParticle.h)
+set(HEADERS PolyData.h)
 
-add_library(${LIB_NAME} SHARED ${SOURCES})
+add_library(${LIB_NAME})
 
 target_sources(${LIB_NAME}
         PRIVATE
@@ -14,6 +14,6 @@ target_sources(${LIB_NAME}
         ${HEADERS}
 )
 
-target_link_libraries(${LIB_NAME}
-        PUBLIC
-        BaseVtk)
+target_compile_features(${LIB_NAME} PUBLIC cxx_std_23)
+target_compile_options(${LIB_NAME} PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror>)

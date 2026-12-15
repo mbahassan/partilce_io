@@ -9,5 +9,5 @@ Each **Particle** is drawn as a triangulated surface, so somebody has to turn a 
 
 ## Consequences
 
-- **Shape Templates** are passed with every `write_snapshot` call, so a template can change between **Snapshots** without the writer holding stale shape state.
+- **Shape Templates** are passed with every `writeSnapshot` call, so a template can change between **Snapshots** without the writer holding stale shape state.
 - Per-**Particle** values are copied onto every **Face** as cell data, alongside a `ParticleId` array, because the file no longer has one cell per **Particle**.

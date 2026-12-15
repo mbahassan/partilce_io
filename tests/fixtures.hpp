@@ -2,7 +2,7 @@
 
 // Shared test inputs: a tetrahedron Shape Template and two Particles.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include <array>
 #include <cmath>
@@ -23,7 +23,7 @@ struct Tetrahedron {
     std::array<T, 4> z{0, 0, 0, 1};
     std::array<std::int64_t, 12> conn{0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3};
 
-    particle_vtp::ShapeTemplate<T> view() const { return {x, y, z, conn}; }
+    ShapeTemplate<T> view() const { return {x, y, z, conn}; }
 };
 
 // Particle 0: at the origin, unrotated.
@@ -36,10 +36,10 @@ struct TwoParticles {
     std::vector<T> qw{1, half_sqrt2}, qx{0, 0}, qy{0, 0}, qz{0, half_sqrt2};
     std::vector<T> vx{0, 0}, vy{0, 0}, vz{0, 0};
     std::vector<T> wx{0, 0}, wy{0, 0}, wz{0, 0};
-    std::vector<std::int64_t> shape_index{0, 0};
+    std::vector<std::int64_t> shapeIndex{0, 0};
 
-    particle_vtp::Particles<T> view() const {
-        return {x, y, z, qw, qx, qy, qz, vx, vy, vz, wx, wy, wz, shape_index};
+    Particles<T> view() const {
+        return {x, y, z, qw, qx, qy, qz, vx, vy, vz, wx, wy, wz, shapeIndex};
     }
 };
 

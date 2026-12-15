@@ -2,7 +2,7 @@
 // Orientation, Faces are written as triangle polys, and each Face carries its
 // ParticleId. Ticket 02: every check runs for both encodings and number types.
 
-#include <particle_vtp/writer.hpp>
+#include <PolyData.h>
 
 #include "check.hpp"
 #include "fixtures.hpp"
@@ -15,16 +15,13 @@
 
 namespace {
 
-using particle_vtp::Encoding;
-using particle_vtp::Writer;
-
 template <typename T>
 test::VtpFile write_two_particles(const test::TempFolder& folder, Encoding encoding) {
-    Writer<T> writer(folder.path(), "particles", particle_vtp::fresh_start, encoding);
+    PolyData<T> writer(folder.path(), "particles", freshStart, encoding);
     const test::Tetrahedron<T> tetrahedron;
     const test::TwoParticles<T> particles;
     const std::array templates{tetrahedron.view()};
-    return test::read_vtp(writer.write_snapshot(0.0, templates, particles.view()));
+    return test::read_vtp(writer.writeSnapshot(0.0, templates, particles.view()));
 }
 
 template <typename T>
@@ -77,13 +74,13 @@ void tags_every_face_with_its_particle_id(Encoding encoding) {
 template <typename T>
 void names_snapshots_with_prefix_and_counter(Encoding encoding) {
     test::TempFolder folder;
-    Writer<T> writer(folder.path(), "run", particle_vtp::fresh_start, encoding);
+    PolyData<T> writer(folder.path(), "run", freshStart, encoding);
     const test::Tetrahedron<T> tetrahedron;
     const test::TwoParticles<T> particles;
     const std::array templates{tetrahedron.view()};
 
-    const auto first = writer.write_snapshot(0.0, templates, particles.view());
-    const auto second = writer.write_snapshot(0.1, templates, particles.view());
+    const auto first = writer.writeSnapshot(0.0, templates, particles.view());
+    const auto second = writer.writeSnapshot(0.1, templates, particles.view());
 
     CHECK(first == folder.path() / "run_000000.vtp");
     CHECK(second == folder.path() / "run_000001.vtp");
