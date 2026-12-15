@@ -2,17 +2,17 @@
 // Writes the state of simulated Particles to VTK PolyData (.vtp) files.
 // Domain language: see GLOSSARY.md. Design: see docs/adr/.
 //
-// Declarations only, including only BaseVtk.h and standard headers, so that
-// code compiled by nvcc
-// can include it after copying its data from the device to the host
-// (docs/adr/0003). The definitions live in PolyData.cpp, compiled once for
-// float and double.
+// Declarations only, including only TimeSeries.h, SnapshotXml.h and standard
+// headers, so that code compiled by nvcc can include it after copying its
+// data from the device to the host (docs/adr/0003). The definitions live in
+// PolyData.cpp, compiled once for float and double.
 //
 
 #ifndef POLYDATA_H
 #define POLYDATA_H
 
-#include <BaseVtk.h>
+#include <SnapshotXml.h>
+#include <TimeSeries.h>
 
 #include <concepts>
 #include <cstdint>
@@ -45,17 +45,17 @@ struct Particles
 };
 
 // Writes the Snapshots of one Particle Time Series: one `<prefix>_<NNNNNN>.vtp`
-// per Snapshot, indexed by `<prefix>.vtp.pvd`. Encoding, safe writes, the
-// index, Fresh Start and Resume come from VTK<T> (see BaseVtk.h).
+// per Snapshot, indexed by `<prefix>.vtp.pvd`. Safe writes, the index, Fresh
+// Start and Resume come from the TimeSeries it holds (see TimeSeries.h).
 template <std::floating_point T>
-class PolyData : public VTK<T>
+class PolyData
 {
 public:
-    // Fresh Start: see VTK<T>.
+    // Fresh Start: see TimeSeries.
     PolyData(std::filesystem::path outputFolder, std::string filePrefix, FreshStart start,
              Encoding encoding = Encoding::AppendedRaw);
 
-    // Resume: see VTK<T>.
+    // Resume: see TimeSeries.
     PolyData(std::filesystem::path outputFolder, std::string filePrefix, Resume resume,
              Encoding encoding = Encoding::AppendedRaw);
 
@@ -67,6 +67,14 @@ public:
     auto writeSnapshot(double time,
                        std::span<const ShapeTemplate<T>> templates,
                        const Particles<T>& particles) -> std::filesystem::path;
+
+    // The `<prefix>.vtp.pvd` index of this Time Series.
+    [[nodiscard]]
+    auto pvdPath() const -> std::filesystem::path;
+
+private:
+    TimeSeries series;
+    Encoding encoding;
 };
 
 extern template class PolyData<float>;

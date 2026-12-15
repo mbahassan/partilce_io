@@ -132,15 +132,21 @@ auto validate(std::span<const ShapeTemplate<T>> templates, const Particles<T>& p
 template <std::floating_point T>
 PolyData<T>::PolyData(std::filesystem::path outputFolder, std::string filePrefix,
                       FreshStart start, Encoding encoding)
-    : VTK<T>(std::move(outputFolder), std::move(filePrefix), start, encoding, "PolyData", "vtp")
+    : series(std::move(outputFolder), std::move(filePrefix), "vtp", start), encoding(encoding)
 {
 }
 
 template <std::floating_point T>
 PolyData<T>::PolyData(std::filesystem::path outputFolder, std::string filePrefix,
                       Resume resume, Encoding encoding)
-    : VTK<T>(std::move(outputFolder), std::move(filePrefix), resume, encoding, "PolyData", "vtp")
+    : series(std::move(outputFolder), std::move(filePrefix), "vtp", resume), encoding(encoding)
 {
+}
+
+template <std::floating_point T>
+auto PolyData<T>::pvdPath() const -> std::filesystem::path
+{
+    return series.pvdPath();
 }
 
 template <std::floating_point T>
@@ -148,7 +154,6 @@ auto PolyData<T>::writeSnapshot(double time,
                                 std::span<const ShapeTemplate<T>> templates,
                                 const Particles<T>& particles) -> std::filesystem::path
 {
-    VTK<T>::checkSnapshotTime(time);
     detail::validate(templates, particles);
     const std::size_t n = particles.x.size();
 
@@ -183,7 +188,8 @@ auto PolyData<T>::writeSnapshot(double time,
     const std::span<const T> scale =
         particles.scale.empty() ? std::span<const T>(unitScale) : particles.scale;
 
-    return VTK<T>::writeSnapshotFile(time, [&](SnapshotXml<T>& piece) {
+    SnapshotXml<T> piece("PolyData", encoding);
+    {
         const auto& owner = particleIds;
         const auto& p = particles;
         piece.text(std::format(
@@ -208,7 +214,8 @@ auto PolyData<T>::writeSnapshot(double time,
         piece.array({"connectivity", 1, std::move(connectivity)});
         piece.array({"offsets", 1, std::move(offsets)});
         piece.text("      </Polys>\n    </Piece>\n");
-    });
+    }
+    return series.write(time, piece.document());
 }
 
 template class PolyData<float>;

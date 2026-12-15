@@ -2,16 +2,17 @@
 // Writes CFD Meshes to VTK UnstructuredGrid (.vtu) files.
 // Domain language: see GLOSSARY.md. Design: see docs/adr/.
 //
-// Declarations only, including only BaseVtk.h and standard headers, so that
-// code compiled by nvcc can include it after copying its data from the device
-// to the host (docs/adr/0003). The definitions live in UnstructuredGrid.cpp,
+// Declarations only, including only TimeSeries.h, SnapshotXml.h and standard
+// headers, so that code compiled by nvcc can include it after copying its
+// data from the device to the host (docs/adr/0003). The definitions live in UnstructuredGrid.cpp,
 // compiled once for float and double.
 //
 
 #ifndef UNSTRUCTUREDGRID_H
 #define UNSTRUCTUREDGRID_H
 
-#include <BaseVtk.h>
+#include <SnapshotXml.h>
+#include <TimeSeries.h>
 
 #include <concepts>
 #include <cstdint>
@@ -54,17 +55,17 @@ struct Field
 };
 
 // Writes the Snapshots of one Mesh Time Series: one `<prefix>_<NNNNNN>.vtu`
-// per Snapshot, indexed by `<prefix>.vtu.pvd`. Encoding, safe writes, the
-// index, Fresh Start and Resume come from VTK<T> (see BaseVtk.h).
+// per Snapshot, indexed by `<prefix>.vtu.pvd`. Safe writes, the index, Fresh
+// Start and Resume come from the TimeSeries it holds (see TimeSeries.h).
 template <std::floating_point T>
-class UnstructuredGrid : public VTK<T>
+class UnstructuredGrid
 {
 public:
-    // Fresh Start: see VTK<T>.
+    // Fresh Start: see TimeSeries.
     UnstructuredGrid(std::filesystem::path outputFolder, std::string filePrefix, FreshStart start,
                      Encoding encoding = Encoding::AppendedRaw);
 
-    // Resume: see VTK<T>.
+    // Resume: see TimeSeries.
     UnstructuredGrid(std::filesystem::path outputFolder, std::string filePrefix, Resume resume,
                      Encoding encoding = Encoding::AppendedRaw);
 
@@ -83,6 +84,14 @@ public:
     // number.
     auto writeSnapshot(double time, const Mesh<T>& mesh,
                        std::span<const Field<T>> fields = {}) -> std::filesystem::path;
+
+    // The `<prefix>.vtu.pvd` index of this Time Series.
+    [[nodiscard]]
+    auto pvdPath() const -> std::filesystem::path;
+
+private:
+    TimeSeries series;
+    Encoding encoding;
 };
 
 extern template class UnstructuredGrid<float>;
