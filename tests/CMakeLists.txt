@@ -14,6 +14,7 @@ io_add_test(test_cell_data)
 io_add_test(test_time_series)
 io_add_test(test_resume)
 io_add_test(test_validation)
+io_add_test(test_legacy_index)
 
 # Build-only check that nvcc can include the writers' headers (docs/adr/0003).
 # Skipped when no CUDA compiler is found.

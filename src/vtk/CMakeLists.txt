@@ -1,3 +1,4 @@
+add_subdirectory(abstract)
 add_subdirectory(polyData)
 
 set(LIB_NAME Vtk)

@@ -5,22 +5,14 @@
 
 #include "PolyData.h"
 
-#include <algorithm>
-#include <bit>
-#include <charconv>
 #include <cmath>
-#include <cstring>
+#include <cstddef>
 #include <format>
-#include <fstream>
 #include <initializer_list>
-#include <iterator>
-#include <optional>
 #include <stdexcept>
 #include <string_view>
-#include <system_error>
-#include <type_traits>
 #include <utility>
-#include <variant>
+#include <vector>
 
 // Internal to this file: nothing here is visible to other libraries.
 namespace {
@@ -54,29 +46,6 @@ auto rotate(Quaternion q, Vec3 v) -> Vec3
             v.z + q.w * t.z + (q.x * t.y - q.y * t.x)};
 }
 
-template <typename V>
-constexpr auto vtkTypeName() -> std::string_view
-{
-    if constexpr (std::same_as<V, float>) return "Float32";
-    else if constexpr (std::same_as<V, double>) return "Float64";
-    else if constexpr (std::same_as<V, std::int64_t>) return "Int64";
-    else if constexpr (std::same_as<V, std::uint64_t>) return "UInt64";
-}
-
-template <typename V>
-using UnsignedOfSize = std::conditional_t<sizeof(V) == 4, std::uint32_t, std::uint64_t>;
-
-// Appends the little-endian bytes of `value` to `out`.
-template <typename V>
-auto appendLittleEndian(std::string& out, V value) -> void
-{
-    auto bits = std::bit_cast<UnsignedOfSize<V>>(value);
-    if constexpr (std::endian::native == std::endian::big) bits = std::byteswap(bits);
-    char bytes[sizeof(V)];
-    std::memcpy(bytes, &bits, sizeof(V));
-    out.append(bytes, sizeof(V));
-}
-
 // Copies each Particle's values onto its Faces: `owner[f]` is the Particle of
 // Face f, and the components are interleaved (e.g. vx, vy, vz per Face).
 template <typename V>
@@ -89,149 +58,6 @@ auto perFace(const std::vector<std::int64_t>& owner,
         for (const auto& component : components)
             values.push_back(component[static_cast<std::size_t>(p)]);
     return values;
-}
-
-// One named DataArray of a Snapshot, before it is encoded.
-template <std::floating_point T>
-struct DataArray
-{
-    std::string name;  // empty for the Points array
-    int components = 1;
-    std::variant<std::vector<T>, std::vector<std::int64_t>> values;
-};
-
-// Encodes DataArrays into XML elements and, for AppendedRaw, the binary block.
-template <std::floating_point T>
-class ArrayEncoder
-{
-public:
-    explicit ArrayEncoder(Encoding encoding) : encoding(encoding) {}
-
-    auto write(std::string& xml, const DataArray<T>& array) -> void
-    {
-        std::visit([&](const auto& values) { writeValues(xml, array, values); }, array.values);
-    }
-
-    // The <AppendedData> element, or nothing for ASCII.
-    [[nodiscard]]
-    auto appendedSection() const -> std::string
-    {
-        if (encoding != Encoding::AppendedRaw) return {};
-        std::string out = "  <AppendedData encoding=\"raw\">\n   _";
-        out += appended;
-        out += "\n  </AppendedData>\n";
-        return out;
-    }
-
-private:
-    template <typename V>
-    auto writeValues(std::string& xml, const DataArray<T>& array, const std::vector<V>& values) -> void
-    {
-        auto out = std::back_inserter(xml);
-        std::format_to(out, "        <DataArray type=\"{}\"", vtkTypeName<V>());
-        if (!array.name.empty()) std::format_to(out, " Name=\"{}\"", array.name);
-        if (array.components != 1)
-            std::format_to(out, " NumberOfComponents=\"{}\"", array.components);
-
-        if (encoding == Encoding::Ascii) {
-            xml += " format=\"ascii\">\n         ";
-            for (const V v : values) std::format_to(out, " {}", v);
-            xml += "\n        </DataArray>\n";
-            return;
-        }
-
-        std::format_to(out, " format=\"appended\" offset=\"{}\"/>\n", appended.size());
-        appendLittleEndian(appended, static_cast<std::uint64_t>(values.size() * sizeof(V)));
-        for (const V v : values) appendLittleEndian(appended, v);
-    }
-
-    Encoding encoding;
-    std::string appended;
-};
-
-// The number of a Snapshot file named `<prefix>_<at least 6 digits>.vtp`, or
-// nothing when `name` is not a Snapshot of this prefix's Time Series.
-auto snapshotNumber(std::string_view name, std::string_view prefix) -> std::optional<std::size_t>
-{
-    constexpr std::string_view tail = ".vtp";
-    if (!name.starts_with(prefix) || !name.ends_with(tail)) return std::nullopt;
-    name.remove_prefix(prefix.size());
-    name.remove_suffix(tail.size());
-    if (!name.starts_with('_')) return std::nullopt;
-    name.remove_prefix(1);
-    if (name.size() < 6 || !std::ranges::all_of(name, [](char c) { return c >= '0' && c <= '9'; }))
-        return std::nullopt;
-    std::size_t number = 0;
-    const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), number);
-    if (error != std::errc{} || end != name.data() + name.size()) return std::nullopt;
-    return number;
-}
-
-// The Snapshot files of `prefix` in `folder`, with their numbers.
-auto snapshotFiles(const std::filesystem::path& folder, const std::string& prefix)
-    -> std::vector<std::pair<std::size_t, std::filesystem::path>>
-{
-    std::vector<std::pair<std::size_t, std::filesystem::path>> files;
-    for (const auto& entry : std::filesystem::directory_iterator(folder))
-        if (entry.is_regular_file())
-            if (const auto number = snapshotNumber(entry.path().filename().string(), prefix))
-                files.emplace_back(*number, entry.path());
-    return files;
-}
-
-auto readFile(const std::filesystem::path& path) -> std::string
-{
-    std::ifstream file(path, std::ios::binary);
-    if (!file) throw std::runtime_error(std::format("cannot open {}", path.string()));
-    return {std::istreambuf_iterator<char>(file), {}};
-}
-
-// The value of attribute `name` in the XML start tag `tag`, if present.
-auto xmlAttribute(std::string_view tag, std::string_view name) -> std::optional<std::string>
-{
-    const std::string key = std::format(" {}=\"", name);
-    const auto start = tag.find(key);
-    if (start == std::string_view::npos) return std::nullopt;
-    const auto valueStart = start + key.size();
-    const auto valueEnd = tag.find('"', valueStart);
-    if (valueEnd == std::string_view::npos) return std::nullopt;
-    return std::string(tag.substr(valueStart, valueEnd - valueStart));
-}
-
-// Writes `contents` to a hidden temporary file next to `path`, then renames it
-// into place, so `path` never holds a truncated file. On failure the
-// temporary file is removed and `path` is left as it was.
-auto writeFile(const std::filesystem::path& path, const std::string& contents) -> void
-{
-    const std::filesystem::path temporary =
-        path.parent_path() / std::format(".{}.tmp", path.filename().string());
-    try {
-        {
-            std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-            if (!file) throw std::runtime_error(std::format("cannot open {}", temporary.string()));
-            file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
-            file.close();
-            if (!file) throw std::runtime_error(std::format("cannot write {}", temporary.string()));
-        }
-        std::filesystem::rename(temporary, path);
-    } catch (...) {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        throw;
-    }
-}
-
-// Returns `prefix` if it can name files safely: not empty, and without path
-// separators (which would put Snapshots outside the output folder) or XML
-// special characters (which would break the `.pvd`). Throws otherwise.
-auto checkedPrefix(std::string prefix) -> std::string
-{
-    if (prefix.empty()) throw std::invalid_argument("the file prefix is empty");
-    if (prefix.find_first_of("/\\&<>\"'") != std::string::npos)
-        throw std::invalid_argument(std::format(
-            "the file prefix {:?} contains a path separator or XML special character "
-            "(one of / \\ & < > \" '); give subfolders in the output folder instead", prefix));
-    return prefix;
 }
 
 // Throws std::invalid_argument unless `span` is empty (when `optional`) or has
@@ -304,61 +130,17 @@ auto validate(std::span<const ShapeTemplate<T>> templates, const Particles<T>& p
 }  // namespace
 
 template <std::floating_point T>
-PolyData<T>::PolyData(std::filesystem::path outputFolder, std::string filePrefix, FreshStart,
-                      Encoding encoding)
-    : folder(std::move(outputFolder)),
-      prefix(detail::checkedPrefix(std::move(filePrefix))),
-      encoding(encoding)
+PolyData<T>::PolyData(std::filesystem::path outputFolder, std::string filePrefix,
+                      FreshStart start, Encoding encoding)
+    : VTK<T>(std::move(outputFolder), std::move(filePrefix), start, encoding, "PolyData", "vtp")
 {
-    std::filesystem::create_directories(folder);
-    std::filesystem::remove(pvdPath());
-    for (const auto& [number, path] : detail::snapshotFiles(folder, prefix))
-        std::filesystem::remove(path);
 }
 
 template <std::floating_point T>
-PolyData<T>::PolyData(std::filesystem::path outputFolder, std::string filePrefix, Resume resume,
-                      Encoding encoding)
-    : folder(std::move(outputFolder)),
-      prefix(detail::checkedPrefix(std::move(filePrefix))),
-      encoding(encoding)
+PolyData<T>::PolyData(std::filesystem::path outputFolder, std::string filePrefix,
+                      Resume resume, Encoding encoding)
+    : VTK<T>(std::move(outputFolder), std::move(filePrefix), resume, encoding, "PolyData", "vtp")
 {
-    if (std::isnan(resume.restartTime))
-        throw std::invalid_argument("the Resume restart time is NaN");
-    std::filesystem::create_directories(folder);
-    const bool hadPvd = std::filesystem::exists(pvdPath());
-    std::vector<std::size_t> kept;
-    std::vector<std::size_t> dropped;
-    if (hadPvd) {
-        for (Entry& entry : readPvdEntries()) {
-            const auto number = detail::snapshotNumber(entry.file, prefix);
-            if (!number) throw std::runtime_error(std::format(
-                "{} lists {}, which is not a Snapshot of prefix {}",
-                pvdPath().string(), entry.file, prefix));
-            if (entry.time <= resume.restartTime) {
-                nextIndex = std::max(nextIndex, *number + 1);
-                kept.push_back(*number);
-                entries.push_back(std::move(entry));
-            } else {
-                dropped.push_back(*number);
-            }
-        }
-    }
-    // Trim the `.pvd` before deleting anything, so a crash in between can
-    // never leave it listing files that are gone.
-    if (hadPvd) writePvd();
-    // Dropped entries and everything numbered from nextIndex on belong to the
-    // abandoned run.
-    for (const auto& [number, path] : detail::snapshotFiles(folder, prefix))
-        if (!std::ranges::contains(kept, number) &&
-            (number >= nextIndex || std::ranges::contains(dropped, number)))
-            std::filesystem::remove(path);
-}
-
-template <std::floating_point T>
-auto PolyData<T>::pvdPath() const -> std::filesystem::path
-{
-    return folder / (prefix + ".pvd");
 }
 
 template <std::floating_point T>
@@ -366,8 +148,7 @@ auto PolyData<T>::writeSnapshot(double time,
                                 std::span<const ShapeTemplate<T>> templates,
                                 const Particles<T>& particles) -> std::filesystem::path
 {
-    if (!std::isfinite(time))
-        throw std::invalid_argument(std::format("the Snapshot time {} is not finite", time));
+    VTK<T>::checkSnapshotTime(time);
     detail::validate(templates, particles);
     const std::size_t n = particles.x.size();
 
@@ -398,90 +179,36 @@ auto PolyData<T>::writeSnapshot(double time,
 
     const std::size_t pointCount = points.size() / 3;
     const std::size_t faceCount = offsets.size();
-
-    detail::ArrayEncoder<T> encoder(encoding);
-    std::string xml;
-    std::format_to(std::back_inserter(xml),
-                   "<?xml version=\"1.0\"?>\n"
-                   "<VTKFile type=\"PolyData\" version=\"1.0\" byte_order=\"LittleEndian\" "
-                   "header_type=\"UInt64\">\n"
-                   "  <PolyData>\n"
-                   "    <Piece NumberOfPoints=\"{}\" NumberOfVerts=\"0\" NumberOfLines=\"0\" "
-                   "NumberOfStrips=\"0\" NumberOfPolys=\"{}\">\n",
-                   pointCount, faceCount);
-    xml += "      <CellData>\n";
     const std::vector<T> unitScale(particles.scale.empty() ? n : 0, T{1});
     const std::span<const T> scale =
         particles.scale.empty() ? std::span<const T>(unitScale) : particles.scale;
-    const auto& owner = particleIds;
-    const auto& p = particles;
-    encoder.write(xml, {"ShapeIndex", 1, detail::perFace(owner, {p.shapeIndex})});
-    encoder.write(xml, {"Scale", 1, detail::perFace(owner, {scale})});
-    encoder.write(xml, {"Position", 3, detail::perFace(owner, {p.x, p.y, p.z})});
-    encoder.write(xml, {"Orientation", 4, detail::perFace(owner, {p.qw, p.qx, p.qy, p.qz})});
-    encoder.write(xml, {"Velocity", 3, detail::perFace(owner, {p.vx, p.vy, p.vz})});
-    encoder.write(xml, {"AngularVelocity", 3, detail::perFace(owner, {p.wx, p.wy, p.wz})});
-    if (!p.temperature.empty())
-        encoder.write(xml, {"Temperature", 1, detail::perFace(owner, {p.temperature})});
-    if (!p.concentration.empty())
-        encoder.write(xml, {"Concentration", 1, detail::perFace(owner, {p.concentration})});
-    encoder.write(xml, {"ParticleId", 1, std::move(particleIds)});
-    xml += "      </CellData>\n      <Points>\n";
-    encoder.write(xml, {"", 3, std::move(points)});
-    xml += "      </Points>\n      <Polys>\n";
-    encoder.write(xml, {"connectivity", 1, std::move(connectivity)});
-    encoder.write(xml, {"offsets", 1, std::move(offsets)});
-    xml += "      </Polys>\n    </Piece>\n  </PolyData>\n";
-    xml += encoder.appendedSection();
-    xml += "</VTKFile>\n";
 
-    const std::string name = std::format("{}_{:06}.vtp", prefix, nextIndex);
-    detail::writeFile(folder / name, xml);
-    entries.push_back({time, name});
-    try {
-        writePvd();
-    } catch (...) {
-        entries.pop_back();
-        throw;
-    }
-    ++nextIndex;
-    return folder / name;
-}
-
-template <std::floating_point T>
-auto PolyData<T>::readPvdEntries() const -> std::vector<Entry>
-{
-    const std::string xml = detail::readFile(pvdPath());
-    std::vector<Entry> result;
-    for (auto pos = xml.find("<DataSet"); pos != std::string::npos;
-         pos = xml.find("<DataSet", pos + 1)) {
-        const std::string_view tag =
-            std::string_view(xml).substr(pos, xml.find('>', pos) - pos);
-        const auto time = detail::xmlAttribute(tag, "timestep");
-        const auto file = detail::xmlAttribute(tag, "file");
-        double value = 0;
-        if (!time || !file ||
-            std::from_chars(time->data(), time->data() + time->size(), value).ec != std::errc{})
-            throw std::runtime_error(std::format("cannot read {}", pvdPath().string()));
-        result.push_back({value, *file});
-    }
-    return result;
-}
-
-template <std::floating_point T>
-auto PolyData<T>::writePvd() const -> void
-{
-    std::string xml =
-        "<?xml version=\"1.0\"?>\n"
-        "<VTKFile type=\"Collection\" version=\"1.0\" byte_order=\"LittleEndian\" "
-        "header_type=\"UInt64\">\n"
-        "  <Collection>\n";
-    for (const Entry& entry : entries)
-        std::format_to(std::back_inserter(xml),
-                       "    <DataSet timestep=\"{}\" group=\"\" part=\"0\" file=\"{}\"/>\n",
-                       entry.time, entry.file);
-    xml += "  </Collection>\n</VTKFile>\n";
-    detail::writeFile(pvdPath(), xml);
+    return VTK<T>::writeSnapshotFile(time, [&](SnapshotXml<T>& piece) {
+        const auto& owner = particleIds;
+        const auto& p = particles;
+        piece.text(std::format(
+            "    <Piece NumberOfPoints=\"{}\" NumberOfVerts=\"0\" NumberOfLines=\"0\" "
+            "NumberOfStrips=\"0\" NumberOfPolys=\"{}\">\n",
+            pointCount, faceCount));
+        piece.text("      <CellData>\n");
+        piece.array({"ShapeIndex", 1, detail::perFace(owner, {p.shapeIndex})});
+        piece.array({"Scale", 1, detail::perFace(owner, {scale})});
+        piece.array({"Position", 3, detail::perFace(owner, {p.x, p.y, p.z})});
+        piece.array({"Orientation", 4, detail::perFace(owner, {p.qw, p.qx, p.qy, p.qz})});
+        piece.array({"Velocity", 3, detail::perFace(owner, {p.vx, p.vy, p.vz})});
+        piece.array({"AngularVelocity", 3, detail::perFace(owner, {p.wx, p.wy, p.wz})});
+        if (!p.temperature.empty())
+            piece.array({"Temperature", 1, detail::perFace(owner, {p.temperature})});
+        if (!p.concentration.empty())
+            piece.array({"Concentration", 1, detail::perFace(owner, {p.concentration})});
+        piece.array({"ParticleId", 1, std::move(particleIds)});
+        piece.text("      </CellData>\n      <Points>\n");
+        piece.array({"", 3, std::move(points)});
+        piece.text("      </Points>\n      <Polys>\n");
+        piece.array({"connectivity", 1, std::move(connectivity)});
+        piece.array({"offsets", 1, std::move(offsets)});
+        piece.text("      </Polys>\n    </Piece>\n");
+    });
 }
 
 template class PolyData<float>;

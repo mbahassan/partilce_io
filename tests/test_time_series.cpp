@@ -55,7 +55,7 @@ void rewrites_the_pvd_after_every_snapshot() {
     test::TempFolder folder;
     PolyData<T> writer(folder.path(), "particles", freshStart);
     const Inputs<T> in;
-    const fs::path pvd = folder.path() / "particles.pvd";
+    const fs::path pvd = folder.path() / "particles.vtp.pvd";
     CHECK(writer.pvdPath() == pvd);
 
     writer.writeSnapshot(0.0, in.templates, in.particles.view());
@@ -82,17 +82,17 @@ template <typename T>
 void fresh_start_removes_only_this_prefixs_time_series() {
     test::TempFolder folder;
     const fs::path& dir = folder.path();
-    for (const char* name : {"run.pvd", "run_000000.vtp", "run_000007.vtp", "run_1234567.vtp",
+    for (const char* name : {"run.vtp.pvd", "run_000000.vtp", "run_000007.vtp", "run_1234567.vtp",
                              "run_notes.txt", "run_abc.vtp", "run_00001.vtp", "run.vtp",
-                             "other_000000.vtp", "other.pvd", "run_x_000000.vtp"})
+                             "other_000000.vtp", "other.vtp.pvd", "run_x_000000.vtp"})
         touch(dir / name);
 
     PolyData<T> writer(dir, "run", freshStart);
 
-    for (const char* gone : {"run.pvd", "run_000000.vtp", "run_000007.vtp", "run_1234567.vtp"})
+    for (const char* gone : {"run.vtp.pvd", "run_000000.vtp", "run_000007.vtp", "run_1234567.vtp"})
         CHECK(!fs::exists(dir / gone));
     for (const char* kept : {"run_notes.txt", "run_abc.vtp", "run_00001.vtp", "run.vtp",
-                             "other_000000.vtp", "other.pvd", "run_x_000000.vtp"})
+                             "other_000000.vtp", "other.vtp.pvd", "run_x_000000.vtp"})
         CHECK(fs::exists(dir / kept));
 }
 
