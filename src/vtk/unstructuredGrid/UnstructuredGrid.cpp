@@ -19,6 +19,26 @@ namespace detail {
 constexpr std::size_t cornersPerCell = 8;
 constexpr std::uint8_t vtkHexahedron = 12;
 
+// Checks a Snapshot's Mesh, so nothing is written for a bad one.
+template <std::floating_point T>
+auto validate(const Mesh<T>& mesh) -> void
+{
+    const std::size_t points = mesh.x.size();
+    if (mesh.y.size() != points || mesh.z.size() != points)
+        throw std::invalid_argument(std::format(
+            "Mesh has {} x, {} y and {} z values; they must match",
+            points, mesh.y.size(), mesh.z.size()));
+    if (mesh.connectivity.size() % cornersPerCell != 0)
+        throw std::invalid_argument(std::format(
+            "Mesh connectivity has {} values, not a multiple of {} (corners per Cell)",
+            mesh.connectivity.size(), cornersPerCell));
+    for (std::size_t i = 0; i < mesh.connectivity.size(); ++i)
+        if (mesh.connectivity[i] < 0 || static_cast<std::size_t>(mesh.connectivity[i]) >= points)
+            throw std::invalid_argument(std::format(
+                "Mesh connectivity[{}] (Cell {}, corner {}) is {}, outside its {} points",
+                i, i / cornersPerCell, i % cornersPerCell, mesh.connectivity[i], points));
+}
+
 // Checks every Field of a Snapshot, so nothing is written for a bad one.
 template <std::floating_point T>
 auto validate(std::span<const Field<T>> fields, std::size_t cellCount) -> void
@@ -85,6 +105,7 @@ auto UnstructuredGrid<T>::writeSnapshot(double time, const Mesh<T>& mesh,
     -> std::filesystem::path
 {
     VTK<T>::checkSnapshotTime(time);
+    detail::validate(mesh);
 
     const std::size_t pointCount = mesh.x.size();
     const std::size_t cellCount = mesh.connectivity.size() / detail::cornersPerCell;

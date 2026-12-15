@@ -71,11 +71,16 @@ public:
     // Writes one Snapshot of `mesh` and its `fields` and returns the path of
     // the file written. The Mesh is passed with every Snapshot, so it may move
     // or change. Each Field becomes a cell data array, in the order given.
-    // Throws std::invalid_argument for a time that is not finite, or a Field
-    // with the wrong number of values per Cell, an empty or repeated name, or
-    // other than 1 or 3 components, before any file is touched. Field names
-    // must not contain XML special characters (& < > " '). If writing
-    // fails, the Snapshot is not counted, so a retry reuses its number.
+    //
+    // Throws std::invalid_argument before any file is touched for:
+    // - a time that is not finite
+    // - a Mesh whose x, y and z differ in length, whose connectivity is not
+    //   8 indices per Cell, or whose connectivity points outside its points
+    // - a Field with the wrong number of values per Cell, an empty or repeated
+    //   name, a name with an XML special character (& < > " '), or other than
+    //   1 or 3 components
+    // If writing fails, the Snapshot is not counted, so a retry reuses its
+    // number.
     auto writeSnapshot(double time, const Mesh<T>& mesh,
                        std::span<const Field<T>> fields = {}) -> std::filesystem::path;
 };
