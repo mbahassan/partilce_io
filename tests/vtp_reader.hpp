@@ -1,7 +1,7 @@
 #pragma once
 
-// Test-only reader: parses a .vtp file written by the writer back into arrays,
-// so tests can check the output without depending on the writer's internals.
+// Test-only reader: parses a .vtp or .vtu file written by the writers back into
+// arrays, so tests can check the output without depending on the writers' internals.
 // Supports the ASCII and appended raw (little-endian, UInt64 header) encodings.
 
 #include <cstddef>
@@ -26,15 +26,18 @@ struct VtpArray {
 };
 
 struct VtpFile {
+    std::string file_type;  // the <VTKFile type=...>: PolyData or UnstructuredGrid
     std::string byte_order;
     std::string header_type;
     std::string appended_encoding;  // empty when there is no <AppendedData>
     std::size_t point_count = 0;
     std::size_t poly_count = 0;
+    std::size_t cell_count = 0;  // NumberOfCells, for .vtu
     VtpArray points;
     std::vector<std::int64_t> connectivity;
     std::vector<std::int64_t> offsets;
     std::map<std::string, VtpArray> cell_data;
+    std::map<std::string, VtpArray> cells;  // .vtu <Cells>: connectivity, offsets, types
 };
 
 namespace detail {
@@ -83,6 +86,7 @@ inline std::vector<double> parse_appended(const std::string& xml, std::size_t da
     if (type == "Float32") return decode_block<float>(xml, pos + 8, bytes);
     if (type == "Float64") return decode_block<double>(xml, pos + 8, bytes);
     if (type == "Int64") return decode_block<std::int64_t>(xml, pos + 8, bytes);
+    if (type == "UInt8") return decode_block<std::uint8_t>(xml, pos + 8, bytes);
     throw std::runtime_error("unsupported DataArray type " + type);
 }
 
@@ -95,6 +99,7 @@ inline VtpFile read_vtp(const std::filesystem::path& path) {
 
     VtpFile result;
     const std::string root = detail::tag_at(xml, xml.find("<VTKFile"));
+    result.file_type = detail::attribute(root, "type");
     result.byte_order = detail::attribute(root, "byte_order");
     result.header_type = detail::attribute(root, "header_type");
 
@@ -111,9 +116,14 @@ inline VtpFile read_vtp(const std::filesystem::path& path) {
     if (piece_start == std::string::npos) throw std::runtime_error("no <Piece> in " + path.string());
     const std::string piece = detail::tag_at(xml, piece_start);
     result.point_count = std::stoull(detail::attribute(piece, "NumberOfPoints"));
-    result.poly_count = std::stoull(detail::attribute(piece, "NumberOfPolys"));
+    const auto count = [&](const char* name) -> std::size_t {
+        const std::string value = detail::attribute(piece, name);
+        return value.empty() ? 0 : std::stoull(value);
+    };
+    result.poly_count = count("NumberOfPolys");
+    result.cell_count = count("NumberOfCells");
 
-    // Walk the DataArrays, remembering which section (Points, CellData, Polys) each sits in.
+    // Walk the DataArrays, remembering which section (Points, CellData, Polys, Cells) each sits in.
     std::string section;
     for (std::size_t pos = piece_start; pos < xml_end;) {
         const auto open = xml.find('<', pos);
@@ -122,7 +132,7 @@ inline VtpFile read_vtp(const std::filesystem::path& path) {
         const std::string tag = xml.substr(open, close - open);
         pos = close + 1;
 
-        for (const char* name : {"Points", "CellData", "PointData", "Polys", "Verts", "Lines", "Strips"})
+        for (const char* name : {"Points", "CellData", "PointData", "Polys", "Verts", "Lines", "Strips", "Cells"})
             if (tag == std::string("<") + name) section = name;
         if (!tag.starts_with("<DataArray")) continue;
 
@@ -153,10 +163,15 @@ inline VtpFile read_vtp(const std::filesystem::path& path) {
         } else if (section == "Polys") {
             auto& target = name == "connectivity" ? result.connectivity : result.offsets;
             for (const double v : array.values) target.push_back(static_cast<std::int64_t>(v));
+        } else if (section == "Cells") {
+            result.cells[name] = std::move(array);
         }
     }
     return result;
 }
+
+// A .vtu has the same layout; the result's `cells` holds its <Cells> arrays.
+inline VtpFile read_vtu(const std::filesystem::path& path) { return read_vtp(path); }
 
 struct PvdEntry {
     double time = 0;

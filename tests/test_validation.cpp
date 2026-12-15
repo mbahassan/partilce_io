@@ -142,7 +142,7 @@ void leaves_no_temporary_files_behind() {
 
     std::vector<std::string> names;
     for (const auto& [name, contents] : snapshot_of(folder.path())) names.push_back(name);
-    CHECK((names == std::vector<std::string>{"run.pvd", "run_000000.vtp", "run_000001.vtp",
+    CHECK((names == std::vector<std::string>{"run.vtp.pvd", "run_000000.vtp", "run_000001.vtp",
                                              "run_000002.vtp"}));
 }
 
@@ -201,7 +201,7 @@ void a_failed_pvd_rewrite_is_not_counted() {
     PolyData<T> writer(folder.path(), "run", freshStart);
     const Inputs<T> in;
     writer.writeSnapshot(0.0, in.templates(), in.view());
-    const fs::path blocker = folder.path() / ".run.pvd.tmp";
+    const fs::path blocker = folder.path() / ".run.vtp.pvd.tmp";
     fs::create_directories(blocker / "blocker");
 
     bool threw = false;

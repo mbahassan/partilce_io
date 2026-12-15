@@ -148,7 +148,7 @@ template <typename T>
 void leaves_files_of_other_time_series_untouched() {
     test::TempFolder folder;
     write_first_run<T>(folder.path());
-    const std::vector<std::string> others{"other_000003.vtp", "other.pvd", "run_notes.txt",
+    const std::vector<std::string> others{"other_000003.vtp", "other.vtp.pvd", "run_notes.txt",
                                           "run_x_000003.vtp", "run_00003.vtp", "run.vtp"};
     for (const auto& name : others) touch(folder.path() / name);
 
@@ -162,7 +162,7 @@ template <typename T>
 void rejects_a_nan_restart_time_without_deleting_anything() {
     test::TempFolder folder;
     write_first_run<T>(folder.path());
-    const auto pvd_before = test::read_pvd(folder.path() / "run.pvd");
+    const auto pvd_before = test::read_pvd(folder.path() / "run.vtp.pvd");
 
     bool threw = false;
     try {
@@ -172,7 +172,7 @@ void rejects_a_nan_restart_time_without_deleting_anything() {
     }
     CHECK(threw);
     for (int i = 0; i < 4; ++i) CHECK(fs::exists(folder.path() / std::format("run_{:06}.vtp", i)));
-    CHECK(test::read_pvd(folder.path() / "run.pvd").size() == pvd_before.size());
+    CHECK(test::read_pvd(folder.path() / "run.vtp.pvd").size() == pvd_before.size());
 }
 
 // Review finding 3: when times are not increasing with file number, every
@@ -204,7 +204,7 @@ template <typename T>
 void trims_the_pvd_before_deleting_files() {
     test::TempFolder folder;
     write_first_run<T>(folder.path());
-    fs::create_directories(folder.path() / ".run.pvd.tmp" / "blocker");
+    fs::create_directories(folder.path() / ".run.vtp.pvd.tmp" / "blocker");
 
     bool threw = false;
     try {
@@ -214,7 +214,7 @@ void trims_the_pvd_before_deleting_files() {
     }
     CHECK(threw);
     for (int i = 0; i < 4; ++i) CHECK(fs::exists(folder.path() / std::format("run_{:06}.vtp", i)));
-    CHECK(test::read_pvd(folder.path() / "run.pvd").size() == 4);
+    CHECK(test::read_pvd(folder.path() / "run.vtp.pvd").size() == 4);
 }
 
 template <typename T>

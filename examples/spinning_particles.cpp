@@ -6,7 +6,7 @@
 //
 //   ./spinning_particles [output-folder] [--resume <time>]
 //
-// Then open <output-folder>/particles.pvd in ParaView, press Apply, colour by
+// Then open <output-folder>/particles.vtp.pvd in ParaView, press Apply, colour by
 // Temperature (or any other cell array) and press Play.
 
 #include <PolyData.h>

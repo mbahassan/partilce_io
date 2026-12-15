@@ -3,6 +3,7 @@
 // runs; the check passes when this file compiles.
 
 #include <PolyData.h>
+#include <UnstructuredGrid.h>
 
 #include <span>
 #include <vector>
@@ -27,4 +28,10 @@ void writeFromDevice(const std::vector<float>& host,
     writer.writeSnapshot(0.0, templates, particles);
     PolyData<double> resumed("out", "particles", Resume(1.0));
     (void)resumed.pvdPath();
+}
+
+void writeMeshFromDevice(const Mesh<double>& mesh)
+{
+    UnstructuredGrid<double> writer("out", "mesh", freshStart);
+    writer.writeSnapshot(0.0, mesh);
 }
