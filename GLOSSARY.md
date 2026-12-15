@@ -75,7 +75,7 @@ The state at one simulation time, written as one VTK file: all **Particles** as 
 _Avoid_: Frame, step, dump
 
 **Time Series**:
-The ordered set of **Snapshots** from one run, indexed by a `.pvd` file that records each **Snapshot**'s simulation time.
+The ordered set of **Snapshots** of one file type from one run, indexed by a `.pvd` file that records each **Snapshot**'s simulation time. Particles and a Mesh written in the same run form two **Time Series**.
 _Avoid_: Animation, collection, history
 
 **Fresh Start**:
