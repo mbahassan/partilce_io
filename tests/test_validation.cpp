@@ -1,5 +1,6 @@
-// Ticket 07: bad input throws before any file is touched, a rejected Snapshot
-// changes nothing, and files are written to a temporary name then renamed.
+// PolyData's checks: bad input throws before any file is touched, and a
+// rejected Snapshot changes nothing. Failed writes, the prefix and crash-safe
+// writes belong to the Time Series: see test_time_series.cpp.
 
 #include <PolyData.h>
 
@@ -133,46 +134,6 @@ void accepts_empty_optional_arrays_and_unused_templates() {
     CHECK(test::read_vtp(path).point_count == 8);
 }
 
-template <typename T>
-void leaves_no_temporary_files_behind() {
-    test::TempFolder folder;
-    PolyData<T> writer(folder.path(), "run", freshStart);
-    const Inputs<T> in;
-    for (int i = 0; i < 3; ++i) writer.writeSnapshot(i, in.templates(), in.view());
-
-    std::vector<std::string> names;
-    for (const auto& [name, contents] : snapshot_of(folder.path())) names.push_back(name);
-    CHECK((names == std::vector<std::string>{"run.vtp.pvd", "run_000000.vtp", "run_000001.vtp",
-                                             "run_000002.vtp"}));
-}
-
-// A directory sitting where the next Snapshot file should go makes the final
-// rename fail: the writer must throw, clean up its temporary file and not
-// count the Snapshot.
-template <typename T>
-void a_failed_write_leaves_no_partial_file_and_is_not_counted() {
-    test::TempFolder folder;
-    PolyData<T> writer(folder.path(), "run", freshStart);
-    const Inputs<T> in;
-    writer.writeSnapshot(0.0, in.templates(), in.view());
-    fs::create_directory(folder.path() / "run_000001.vtp");
-    fs::create_directory(folder.path() / "run_000001.vtp" / "blocker");
-    const auto before = snapshot_of(folder.path());
-
-    bool threw = false;
-    try {
-        writer.writeSnapshot(1.0, in.templates(), in.view());
-    } catch (const std::exception&) {
-        threw = true;
-    }
-    CHECK(threw);
-    CHECK(snapshot_of(folder.path()) == before);
-    CHECK(test::read_pvd(writer.pvdPath()).size() == 1);
-
-    fs::remove_all(folder.path() / "run_000001.vtp");
-    CHECK(writer.writeSnapshot(1.0, in.templates(), in.view()) == folder.path() / "run_000001.vtp");
-}
-
 // Review finding 2: a Snapshot time that is not finite is rejected.
 template <typename T>
 void rejects_a_time_that_is_not_finite() {
@@ -193,66 +154,11 @@ void rejects_a_time_that_is_not_finite() {
     }
 }
 
-// Review finding 5: if the .pvd rewrite fails, the Snapshot is not counted,
-// so a retry reuses its number and the .pvd never lists a time twice.
-template <typename T>
-void a_failed_pvd_rewrite_is_not_counted() {
-    test::TempFolder folder;
-    PolyData<T> writer(folder.path(), "run", freshStart);
-    const Inputs<T> in;
-    writer.writeSnapshot(0.0, in.templates(), in.view());
-    const fs::path blocker = folder.path() / ".run.vtp.pvd.tmp";
-    fs::create_directories(blocker / "blocker");
-
-    bool threw = false;
-    try {
-        writer.writeSnapshot(1.0, in.templates(), in.view());
-    } catch (const std::exception&) {
-        threw = true;
-    }
-    CHECK(threw);
-    CHECK(test::read_pvd(writer.pvdPath()).size() == 1);
-
-    fs::remove_all(blocker);
-    CHECK(writer.writeSnapshot(1.0, in.templates(), in.view()) == folder.path() / "run_000001.vtp");
-    const auto entries = test::read_pvd(writer.pvdPath());
-    CHECK(entries.size() == 2);
-    if (entries.size() == 2) CHECK(entries[1].time == 1.0);
-}
-
-// Review findings 6 and 7: prefixes that would break the .pvd or escape the
-// output folder are rejected by both start modes before anything is touched.
-template <typename T>
-void rejects_unsafe_prefixes() {
-    for (const char* prefix : {"", "sub/run", "sub\\run", "a&b", "a<b", "a>b", "run\"x", "run'x"}) {
-        test::TempFolder root;
-        const fs::path folder = root.path() / "out";
-        int rejected = 0;
-        try {
-            PolyData<T> writer(folder, prefix, freshStart);
-        } catch (const std::invalid_argument&) {
-            ++rejected;
-        }
-        try {
-            PolyData<T> writer(folder, prefix, Resume(0.0));
-        } catch (const std::invalid_argument&) {
-            ++rejected;
-        }
-        if (rejected != 2) std::println(stderr, "prefix not rejected: {:?}", prefix);
-        CHECK(rejected == 2);
-        CHECK(!fs::exists(folder));
-    }
-}
-
 template <typename T>
 void run_all() {
     rejects_a_time_that_is_not_finite<T>();
-    a_failed_pvd_rewrite_is_not_counted<T>();
-    rejects_unsafe_prefixes<T>();
     rejects_bad_input_and_changes_nothing<T>();
     accepts_empty_optional_arrays_and_unused_templates<T>();
-    leaves_no_temporary_files_behind<T>();
-    a_failed_write_leaves_no_partial_file_and_is_not_counted<T>();
 }
 
 }  // namespace

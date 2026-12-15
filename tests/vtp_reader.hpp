@@ -194,4 +194,16 @@ inline std::vector<PvdEntry> read_pvd(const std::filesystem::path& path) {
     return entries;
 }
 
+inline std::vector<double> pvd_times(const std::vector<PvdEntry>& entries) {
+    std::vector<double> result;
+    for (const auto& entry : entries) result.push_back(entry.time);
+    return result;
+}
+
+inline std::vector<std::string> pvd_files(const std::vector<PvdEntry>& entries) {
+    std::vector<std::string> result;
+    for (const auto& entry : entries) result.push_back(entry.file);
+    return result;
+}
+
 }  // namespace test

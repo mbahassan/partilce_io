@@ -6,17 +6,20 @@ add_library(IO::IO ALIAS IO)
 
 target_sources(IO
         PRIVATE
-        vtk/abstract/BaseVtk.cpp
+        vtk/snapshot/SnapshotXml.cpp
+        vtk/timeSeries/TimeSeries.cpp
         vtk/polyData/PolyData.cpp
         vtk/unstructuredGrid/UnstructuredGrid.cpp
         PUBLIC
         FILE_SET HEADERS
         BASE_DIRS
-        vtk/abstract
+        vtk/snapshot
+        vtk/timeSeries
         vtk/polyData
         vtk/unstructuredGrid
         FILES
-        vtk/abstract/BaseVtk.h
+        vtk/snapshot/SnapshotXml.h
+        vtk/timeSeries/TimeSeries.h
         vtk/polyData/PolyData.h
         vtk/unstructuredGrid/UnstructuredGrid.h
 )

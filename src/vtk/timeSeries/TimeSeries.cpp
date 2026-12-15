@@ -1,53 +1,26 @@
 //
-// The base of every VTK writer: what is not specific to one file type.
-// Domain language: see GLOSSARY.md. Design: see docs/adr/.
+// A Time Series: the Snapshot files of one file type from one run, and the
+// index that lists them. Domain language: see GLOSSARY.md. Design: see
+// docs/adr/.
 //
 
-#include "BaseVtk.h"
+#include "TimeSeries.h"
 
 #include <algorithm>
-#include <bit>
+#include <cctype>
 #include <charconv>
 #include <cmath>
-#include <cstring>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <system_error>
-#include <type_traits>
 #include <utility>
 
 // Internal to this file: nothing here is visible to other libraries.
 namespace {
 namespace detail {
-
-template <typename V>
-constexpr auto vtkTypeName() -> std::string_view
-{
-    if constexpr (std::same_as<V, float>) return "Float32";
-    else if constexpr (std::same_as<V, double>) return "Float64";
-    else if constexpr (std::same_as<V, std::int64_t>) return "Int64";
-    else if constexpr (std::same_as<V, std::uint64_t>) return "UInt64";
-    else if constexpr (std::same_as<V, std::uint8_t>) return "UInt8";
-}
-
-template <typename V>
-using UnsignedOfSize = std::conditional_t<
-    sizeof(V) == 1, std::uint8_t,
-    std::conditional_t<sizeof(V) == 4, std::uint32_t, std::uint64_t>>;
-
-// Appends the little-endian bytes of `value` to `out`.
-template <typename V>
-auto appendLittleEndian(std::string& out, V value) -> void
-{
-    auto bits = std::bit_cast<UnsignedOfSize<V>>(value);
-    if constexpr (std::endian::native == std::endian::big) bits = std::byteswap(bits);
-    char bytes[sizeof(V)];
-    std::memcpy(bytes, &bits, sizeof(V));
-    out.append(bytes, sizeof(V));
-}
 
 // The number of a Snapshot file named `<prefix>_<at least 6 digits>.<extension>`,
 // or nothing when `name` is not a Snapshot of this Time Series.
@@ -128,7 +101,7 @@ auto readPvd(const std::filesystem::path& path) -> std::vector<std::pair<double,
 // Writes `contents` to a hidden temporary file next to `path`, then renames it
 // into place, so `path` never holds a truncated file. On failure the
 // temporary file is removed and `path` is left as it was.
-auto writeFile(const std::filesystem::path& path, const std::string& contents) -> void
+auto writeFile(const std::filesystem::path& path, std::string_view contents) -> void
 {
     const std::filesystem::path temporary =
         path.parent_path() / std::format(".{}.tmp", path.filename().string());
@@ -161,77 +134,32 @@ auto checkedPrefix(std::string prefix) -> std::string
     return prefix;
 }
 
+
+// Returns `extension` if it can name files safely: not empty, letters and
+// digits only. Throws otherwise.
+auto checkedExtension(std::string extension) -> std::string
+{
+    if (extension.empty() ||
+        !std::ranges::all_of(extension, [](unsigned char c) { return std::isalnum(c) != 0; }))
+        throw std::invalid_argument(std::format(
+            "the file extension {:?} is not letters and digits only", extension));
+    return extension;
+}
+
 }  // namespace detail
 }  // namespace
 
-// --- SnapshotXml -----------------------------------------------------------
-
-template <std::floating_point T>
-SnapshotXml<T>::SnapshotXml(Encoding encoding) : encoding(encoding) {}
-
-template <std::floating_point T>
-auto SnapshotXml<T>::text(std::string_view xml) -> void
-{
-    body += xml;
-}
-
-template <std::floating_point T>
-auto SnapshotXml<T>::array(const DataArray<T>& array) -> void
-{
-    std::visit([&]<typename V>(const std::vector<V>& values) {
-        auto out = std::back_inserter(body);
-        std::format_to(out, "        <DataArray type=\"{}\"", detail::vtkTypeName<V>());
-        if (!array.name.empty()) std::format_to(out, " Name=\"{}\"", array.name);
-        if (array.components != 1)
-            std::format_to(out, " NumberOfComponents=\"{}\"", array.components);
-
-        if (encoding == Encoding::Ascii) {
-            body += " format=\"ascii\">\n         ";
-            for (const V v : values) std::format_to(out, " {}", v);
-            body += "\n        </DataArray>\n";
-            return;
-        }
-
-        std::format_to(out, " format=\"appended\" offset=\"{}\"/>\n", appended.size());
-        detail::appendLittleEndian(appended, static_cast<std::uint64_t>(values.size() * sizeof(V)));
-        for (const V v : values) detail::appendLittleEndian(appended, v);
-    }, array.values);
-}
-
-template <std::floating_point T>
-auto SnapshotXml<T>::xml() const -> const std::string&
-{
-    return body;
-}
-
-template <std::floating_point T>
-auto SnapshotXml<T>::appendedSection() const -> std::string
-{
-    if (encoding != Encoding::AppendedRaw) return {};
-    std::string out = "  <AppendedData encoding=\"raw\">\n   _";
-    out += appended;
-    out += "\n  </AppendedData>\n";
-    return out;
-}
-
-// --- VTK -------------------------------------------------------------------
-
-template <std::floating_point T>
-VTK<T>::VTK(std::filesystem::path outputFolder, std::string filePrefix, Encoding encoding,
-            std::string fileTypeName, std::string fileExtension)
+TimeSeries::TimeSeries(std::filesystem::path outputFolder, std::string filePrefix,
+                       std::string fileExtension)
     : folder(std::move(outputFolder)),
       prefix(detail::checkedPrefix(std::move(filePrefix))),
-      encoding(encoding),
-      fileType(std::move(fileTypeName)),
-      extension(std::move(fileExtension))
+      extension(detail::checkedExtension(std::move(fileExtension)))
 {
 }
 
-template <std::floating_point T>
-VTK<T>::VTK(std::filesystem::path outputFolder, std::string filePrefix, FreshStart,
-            Encoding encoding, std::string fileTypeName, std::string fileExtension)
-    : VTK(std::move(outputFolder), std::move(filePrefix), encoding, std::move(fileTypeName),
-          std::move(fileExtension))
+TimeSeries::TimeSeries(std::filesystem::path outputFolder, std::string filePrefix,
+                       std::string fileExtension, FreshStart)
+    : TimeSeries(std::move(outputFolder), std::move(filePrefix), std::move(fileExtension))
 {
     std::filesystem::create_directories(folder);
     std::filesystem::remove(pvdPath());
@@ -250,11 +178,9 @@ VTK<T>::VTK(std::filesystem::path outputFolder, std::string filePrefix, FreshSta
         std::filesystem::remove(path);
 }
 
-template <std::floating_point T>
-VTK<T>::VTK(std::filesystem::path outputFolder, std::string filePrefix, Resume resume,
-            Encoding encoding, std::string fileTypeName, std::string fileExtension)
-    : VTK(std::move(outputFolder), std::move(filePrefix), encoding, std::move(fileTypeName),
-          std::move(fileExtension))
+TimeSeries::TimeSeries(std::filesystem::path outputFolder, std::string filePrefix,
+                       std::string fileExtension, Resume resume)
+    : TimeSeries(std::move(outputFolder), std::move(filePrefix), std::move(fileExtension))
 {
     if (std::isnan(resume.restartTime))
         throw std::invalid_argument("the Resume restart time is NaN");
@@ -310,52 +236,28 @@ VTK<T>::VTK(std::filesystem::path outputFolder, std::string filePrefix, Resume r
             std::filesystem::remove(path);
 }
 
-template <std::floating_point T>
-auto VTK<T>::pvdPath() const -> std::filesystem::path
+auto TimeSeries::pvdPath() const -> std::filesystem::path
 {
     return folder / std::format("{}.{}.pvd", prefix, extension);
 }
 
-template <std::floating_point T>
-auto VTK<T>::legacyPvdPath() const -> std::filesystem::path
+auto TimeSeries::legacyPvdPath() const -> std::filesystem::path
 {
     return folder / (prefix + ".pvd");
 }
 
-template <std::floating_point T>
-auto VTK<T>::isOwnSnapshot(std::string_view file) const -> bool
+auto TimeSeries::isOwnSnapshot(std::string_view file) const -> bool
 {
     return detail::snapshotNumber(file, prefix, extension).has_value();
 }
 
-template <std::floating_point T>
-auto VTK<T>::checkSnapshotTime(double time) -> void
+auto TimeSeries::write(double time, std::string_view contents) -> std::filesystem::path
 {
     if (!std::isfinite(time))
         throw std::invalid_argument(std::format("the Snapshot time {} is not finite", time));
-}
-
-template <std::floating_point T>
-auto VTK<T>::writeSnapshotFile(double time,
-                               const std::function<void(SnapshotXml<T>&)>& buildPiece)
-    -> std::filesystem::path
-{
-    SnapshotXml<T> piece(encoding);
-    buildPiece(piece);
-
-    std::string xml = std::format(
-        "<?xml version=\"1.0\"?>\n"
-        "<VTKFile type=\"{0}\" version=\"1.0\" byte_order=\"LittleEndian\" "
-        "header_type=\"UInt64\">\n"
-        "  <{0}>\n",
-        fileType);
-    xml += piece.xml();
-    std::format_to(std::back_inserter(xml), "  </{}>\n", fileType);
-    xml += piece.appendedSection();
-    xml += "</VTKFile>\n";
 
     const std::string name = std::format("{}_{:06}.{}", prefix, nextIndex, extension);
-    detail::writeFile(folder / name, xml);
+    detail::writeFile(folder / name, contents);
     entries.push_back({time, name});
     try {
         writePvd();
@@ -367,8 +269,7 @@ auto VTK<T>::writeSnapshotFile(double time,
     return folder / name;
 }
 
-template <std::floating_point T>
-auto VTK<T>::writePvd() const -> void
+auto TimeSeries::writePvd() const -> void
 {
     std::string xml =
         "<?xml version=\"1.0\"?>\n"
@@ -382,8 +283,3 @@ auto VTK<T>::writePvd() const -> void
     xml += "  </Collection>\n</VTKFile>\n";
     detail::writeFile(pvdPath(), xml);
 }
-
-template class SnapshotXml<float>;
-template class SnapshotXml<double>;
-template class VTK<float>;
-template class VTK<double>;

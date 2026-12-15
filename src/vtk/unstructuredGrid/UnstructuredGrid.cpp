@@ -86,17 +86,21 @@ auto interleaved(const Field<T>& field, std::size_t cellCount) -> std::vector<T>
 template <std::floating_point T>
 UnstructuredGrid<T>::UnstructuredGrid(std::filesystem::path outputFolder, std::string filePrefix,
                                       FreshStart start, Encoding encoding)
-    : VTK<T>(std::move(outputFolder), std::move(filePrefix), start, encoding,
-             "UnstructuredGrid", "vtu")
+    : series(std::move(outputFolder), std::move(filePrefix), "vtu", start), encoding(encoding)
 {
 }
 
 template <std::floating_point T>
 UnstructuredGrid<T>::UnstructuredGrid(std::filesystem::path outputFolder, std::string filePrefix,
                                       Resume resume, Encoding encoding)
-    : VTK<T>(std::move(outputFolder), std::move(filePrefix), resume, encoding,
-             "UnstructuredGrid", "vtu")
+    : series(std::move(outputFolder), std::move(filePrefix), "vtu", resume), encoding(encoding)
 {
+}
+
+template <std::floating_point T>
+auto UnstructuredGrid<T>::pvdPath() const -> std::filesystem::path
+{
+    return series.pvdPath();
 }
 
 template <std::floating_point T>
@@ -104,7 +108,6 @@ auto UnstructuredGrid<T>::writeSnapshot(double time, const Mesh<T>& mesh,
                                         std::span<const Field<T>> fields)
     -> std::filesystem::path
 {
-    VTK<T>::checkSnapshotTime(time);
     detail::validate(mesh);
 
     const std::size_t pointCount = mesh.x.size();
@@ -124,7 +127,8 @@ auto UnstructuredGrid<T>::writeSnapshot(double time, const Mesh<T>& mesh,
         offsets[c] = static_cast<std::int64_t>(detail::cornersPerCell * (c + 1));
     std::vector<std::uint8_t> types(cellCount, detail::vtkHexahedron);
 
-    return VTK<T>::writeSnapshotFile(time, [&](SnapshotXml<T>& piece) {
+    SnapshotXml<T> piece("UnstructuredGrid", encoding);
+    {
         piece.text(std::format("    <Piece NumberOfPoints=\"{}\" NumberOfCells=\"{}\">\n",
                                pointCount, cellCount));
         piece.text("      <CellData>\n");
@@ -138,7 +142,8 @@ auto UnstructuredGrid<T>::writeSnapshot(double time, const Mesh<T>& mesh,
         piece.array({"offsets", 1, std::move(offsets)});
         piece.array({"types", 1, std::move(types)});
         piece.text("      </Cells>\n    </Piece>\n");
-    });
+    }
+    return series.write(time, piece.document());
 }
 
 template class UnstructuredGrid<float>;
