@@ -1,0 +1,16 @@
+function(particle_vtp_add_test name)
+  add_executable(${name} ${name}.cpp)
+  target_link_libraries(${name} PRIVATE particle_vtp::particle_vtp)
+  set_target_properties(${name} PROPERTIES CXX_EXTENSIONS OFF CXX_SCAN_FOR_MODULES OFF)
+  target_compile_options(${name} PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror>)
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+particle_vtp_add_test(test_snapshot_placement)
+particle_vtp_add_test(test_encoding)
+particle_vtp_add_test(test_shape_templates)
+particle_vtp_add_test(test_cell_data)
+particle_vtp_add_test(test_time_series)
+particle_vtp_add_test(test_resume)
+particle_vtp_add_test(test_validation)
